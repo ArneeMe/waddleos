@@ -10,6 +10,9 @@
 #include <ctime>
 
 #include "AppNet.h"
+#if FREEINK_DEVICE_LILYGO
+#include "services/mesh/MeshGps.h"
+#endif
 #include "core/components/UITheme.h"
 #include "core/fontIds.h"
 
@@ -258,6 +261,35 @@ int appAsk(lua_State* L) {
   return 0;
 }
 
+// app.localtime(t): {year, month, day, hour, min, wday (1 = Monday)} in the
+// device's time zone; t defaults to now.
+int appLocaltime(lua_State* L) {
+  const time_t t = time_t(luaL_optinteger(L, 1, lua_Integer(time(nullptr))));
+  struct tm local {};
+  localtime_r(&t, &local);
+  lua_createtable(L, 0, 6);
+  const std::pair<const char*, int> fields[] = {{"year", local.tm_year + 1900}, {"month", local.tm_mon + 1},
+                                                {"day", local.tm_mday},         {"hour", local.tm_hour},
+                                                {"min", local.tm_min},          {"wday", (local.tm_wday + 6) % 7 + 1}};
+  for (const auto& f : fields) {
+    lua_pushinteger(L, f.second);
+    lua_setfield(L, -2, f.first);
+  }
+  return 1;
+}
+// app.position(): lat, lon from the T5's GPS, or nil when there is no fix.
+int appPosition(lua_State* L) {
+#if FREEINK_DEVICE_LILYGO
+  const auto& fix = mesh::gps::lastFix();
+  if (fix.valid) {
+    lua_pushnumber(L, fix.latE7 / 1e7);
+    lua_pushnumber(L, fix.lonE7 / 1e7);
+    return 2;
+  }
+#endif
+  lua_pushnil(L);
+  return 1;
+}
 int appDevice(lua_State* L) {
   lua_pushstring(L, deviceName());
   return 1;
@@ -327,8 +359,11 @@ int storageList(lua_State* L) {
 int netGet(lua_State* L) {
   if (!app().manifest.net) return luaL_error(L, "appen har ikke lov til å bruke nett");
   const char* url = luaL_checkstring(L, 1);
+  // net.get(url, {agent = "..."}): an app name for services that ask for one.
+  const char* agent = "";
+  if (lua_istable(L, 2) && lua_getfield(L, 2, "agent") == LUA_TSTRING) agent = lua_tostring(L, -1);
   std::string body, err;
-  const bool fetched = net::get(url, body, MAX_FILE, err);
+  const bool fetched = net::get(url, body, MAX_FILE, err, agent);
   app().callStartedMs_ = millis();  // waiting for the web is not the script hanging
   if (!fetched) {
     lua_pushnil(L);
@@ -475,6 +510,7 @@ bool LuaApp::start(const Manifest& m) {
                                     {"rect", screenRect},     {"dot", screenDot},           {nullptr, nullptr}};
   static const luaL_Reg appFns[] = {{"redraw", appRedraw}, {"every", appEvery},   {"close", appClose},
                                     {"millis", appMillis}, {"time", appTime},     {"device", appDevice}, {"ask", appAsk},
+                                    {"localtime", appLocaltime}, {"position", appPosition},
                                     {nullptr, nullptr}};
   static const luaL_Reg storage[] = {{"read", storageRead},     {"write", storageWrite},
                                      {"remove", storageRemove}, {"list", storageList},

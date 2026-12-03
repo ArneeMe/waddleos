@@ -27,6 +27,7 @@
 #include <string>
 #include <vector>
 
+#include "core/components/UITheme.h"
 #include "Stubs.h"
 #include "apps/map/MapActivity.h"
 #include "apps/store/AppActivity.h"
@@ -637,6 +638,77 @@ int main(int argc, char** argv) {
     apps::readManifest("bokhylle", shelf);
     AppActivity app(renderer, mappedInputManager, shelf);
     show(app, "t5-bokhylle", [](Activity& screen) { screen.loop(); });
+  }
+  {
+    // Vær: one saved place, and "Her du er" from the GPS.
+    std::filesystem::copy("apps/vaer", sim::rootDir + "/Apper/vaer", std::filesystem::copy_options::recursive);
+    std::filesystem::create_directories(sim::rootDir + "/Apper/vaer/data");
+    std::ofstream(sim::rootDir + "/Apper/vaer/data/steder.txt") << "Haraldseidvågen|59.4583|5.6531\n";
+    std::filesystem::create_directories(sim::rootDir + "/web/api.met.no/weatherapi/locationforecast/2.0");
+    std::filesystem::copy_file("test/screens/fixtures/met-compact.json",
+                               sim::rootDir + "/web/api.met.no/weatherapi/locationforecast/2.0/compact");
+    std::filesystem::create_directories(sim::rootDir + "/web/ws.geonorge.no/stedsnavn/v1");
+    std::filesystem::copy_file("test/screens/fixtures/stedsnavn.json", sim::rootDir + "/web/ws.geonorge.no/stedsnavn/v1/navn");
+    std::filesystem::create_directories(sim::rootDir + "/web/vannstand.kartverket.no");
+    std::filesystem::copy_file("test/screens/fixtures/tidevann.xml", sim::rootDir + "/web/vannstand.kartverket.no/tideapi.php");
+    apps::Manifest weather;
+    apps::readManifest("vaer", weather);
+    {
+      AppActivity app(renderer, mappedInputManager, weather);
+      show(app, "t5-vaer", [](Activity& screen) { screen.loop(); });
+    }
+    {
+      // The saved place opened: fetched from MET (the fixture).
+      AppActivity app(renderer, mappedInputManager, weather);
+      show(app, "t5-vaer-sted", [](Activity& screen) {
+        screen.loop();
+        const auto& m = UITheme::getInstance().getMetrics();
+        sim::tap(100, m.topPadding + m.headerHeight + 10 + 76 + 30);  // the row under "Her du er"
+        for (int i = 0; i < 5; i++) {
+          screen.loop();
+          sim::nowMs += 200;
+        }
+      });
+    }
+    {
+      // The same place, "7 dager".
+      AppActivity app(renderer, mappedInputManager, weather);
+      show(app, "t5-vaer-uke", [](Activity& screen) {
+        screen.loop();
+        const auto& m = UITheme::getInstance().getMetrics();
+        sim::tap(100, m.topPadding + m.headerHeight + 10 + 76 + 30);  // the row under "Her du er"
+        for (int i = 0; i < 5; i++) {
+          screen.loop();
+          sim::nowMs += 200;
+        }
+        screen.render(RenderLock());  // the place screen, so the tap finds its buttons
+        sim::tap(400, 335);  // "7 dager"
+        screen.loop();
+      });
+    }
+  }
+  {
+    // Tallspill: a round drawn ("Trekk"), then solved ("Løs").
+    std::filesystem::copy("apps/tallspill", sim::rootDir + "/Apper/tallspill", std::filesystem::copy_options::recursive);
+    apps::Manifest numbers;
+    apps::readManifest("tallspill", numbers);
+    AppActivity app(renderer, mappedInputManager, numbers);
+    show(app, "t5-tallspill", [](Activity& screen) {
+      const auto& m = UITheme::getInstance().getMetrics();
+      const int top = m.topPadding + m.headerHeight + 10;
+      screen.loop();
+      screen.render(RenderLock());
+      sim::tap(100, top + 140);  // "Trekk"
+      screen.loop();
+      sim::nowMs += 4000;
+      screen.loop();
+      screen.render(RenderLock());
+      sim::tap(270, top + 440);  // "Løs"
+      for (int i = 0; i < 400; i++) {
+        screen.loop();
+        sim::nowMs += 60;
+      }
+    });
   }
   {
     // Kari, tapped on the map.

@@ -1,0 +1,9 @@
+{
+  "name": "Tallspill",
+  "description": "Tallrunden fra Countdown: trekk tall, ta tiden og se løsningene",
+  "version": 1,
+  "devices": [
+    "x4pro",
+    "t5"
+  ]
+}
