@@ -207,3 +207,30 @@ bool apps::net::download(const std::string&, const std::string&, std::string& er
   return false;
 }
 void apps::net::off() {}
+
+// Kart: a stand-in for the PNG decoder. The real tiles cannot be fetched here,
+// so a stored tile is drawn as light grey with a few "roads" and "contours".
+#include <Epub/converters/PngToFramebufferConverter.h>
+bool PngToFramebufferConverter::decodeToFramebuffer(const std::string& path, GfxRenderer& renderer,
+                                                    const RenderConfig& config) {
+  if (!Storage.exists(path.c_str())) return false;
+  const int x = config.x, y = config.y, s = config.maxWidth;
+  const int w = renderer.getScreenWidth(), h = renderer.getScreenHeight();
+  const auto clipLine = [&](int x1, int y1, int x2, int y2, int width) {
+    if (std::max(x1, x2) < 0 || std::min(x1, x2) >= w || std::max(y1, y2) < 0 || std::min(y1, y2) >= h) return;
+    renderer.drawLine(std::clamp(x1, 0, w - 1), std::clamp(y1, 0, h - 1), std::clamp(x2, 0, w - 1),
+                      std::clamp(y2, 0, h - 1), width, true);
+  };
+  const int x0 = std::max(0, x), y0 = std::max(0, y);
+  const int x1 = std::min(w, x + s), y1 = std::min(h, y + s);
+  if (x1 > x0 && y1 > y0) renderer.fillRectDither(x0, y0, x1 - x0, y1 - y0, Color::LightGray);
+  for (int k = 1; k < 4; k++) clipLine(x, y + k * s / 4 + 20, x + s, y + k * s / 4 - 10, 1);
+  clipLine(x + s / 3, y, x + s / 2, y + s, 3);
+  clipLine(x, y + s / 2, x + s, y + s / 2 + 30, 2);
+  return true;
+}
+bool PngToFramebufferConverter::getDimensionsStatic(const std::string&, ImageDimensions& out) {
+  out = {256, 256};
+  return true;
+}
+bool PngToFramebufferConverter::supportsFormat(const std::string&) { return true; }

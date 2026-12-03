@@ -52,7 +52,10 @@ Radio and GPS (look in the log):
 - [ ] `RADIO Listening on 869.525 MHz` (not `SX1262 start failed`).
 - [ ] `GPS GPS talks at ... baud` with Modus "På tur". **Write down the baud and
       the GPS lines with TXT in them**: that answers which GPS this unit has.
-- [ ] Outside on "På tur": Kart shows "Du: 59,9… N …" within a few minutes.
+- [ ] Outside on "På tur": Kart shows your ring in the middle within a few minutes.
+- [ ] Kart → "Last ned" on Wi-Fi: the count rises, the map shows after, and it
+      still shows with Wi-Fi off. Note how long one area took and how the grey
+      map looks dithered.
 
 Setup and messages (two units, or one unit and the gateway):
 - [ ] Meldinger on a new unit says "ikke satt opp"; tapping it opens File Transfer.
@@ -148,7 +151,7 @@ Joining (protocol 3: up to 32 members):
       a message that came first opens when the key comes).
 - [ ] With 6+ members: Hjem shows "Alle" and the three most recent contacts;
       Meldinger lists everyone, newest first; Ny gruppe scrolls ("Vis flere").
-- [ ] Kart lists the nearest first and "og N til" when they do not fit.
+- [ ] Kart → "Alle" shows everyone with a position; a tap on a dot opens them.
 - [ ] `waddle mesh join` on a unit that is already in the network: it says
       "enheten er allerede med i et nettverk".
 - [ ] `waddle mesh remove Ola`: after his next check Ola's unit says it is not
