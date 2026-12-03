@@ -272,7 +272,7 @@ void T5HomeActivity::render(RenderLock&&) {
   char hello[40];
   snprintf(hello, sizeof(hello), "Hei %s!", node().configured() ? group.name(group.me) : WADDLE_OWNER_NAME);
   renderer.drawText(UI_12_FONT_ID, SIDE + 76, py + 6, hello, true, EpdFontFamily::BOLD);
-  renderer.drawText(SMALL_FONT_ID, SIDE + 76, py + 40, "Hold knappen i 3 sek for SOS");
+  renderer.drawText(SMALL_FONT_ID, SIDE + 76, py + 40, "Hold IO48 i 3 sek for SOS");
 
   renderer.displayBuffer(cleanInitialRefresh ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH);
   cleanInitialRefresh = false;

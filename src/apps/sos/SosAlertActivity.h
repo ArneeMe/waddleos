@@ -16,6 +16,7 @@ class SosActivity final : public Activity {
 
  private:
   int cancelY = 0;
+  bool clean = true;  // the next draw clears what was on the screen before
   unsigned long countdownFrom = 0;  // millis() when the countdown began; 0 = sending
   int shownSeconds = -1;
   unsigned long drawnAt = 0;
@@ -34,4 +35,5 @@ class SosAlertActivity final : public Activity {
  private:
   uint8_t from;
   uint32_t shownChanges = 0;
+  bool clean = true;
 };
