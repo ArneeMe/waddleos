@@ -211,6 +211,8 @@ void apps::net::off() {}
 // Kart: a stand-in for the PNG decoder. The real tiles cannot be fetched here,
 // so a stored tile is drawn as light grey with a few "roads" and "contours".
 #include <Epub/converters/PngToFramebufferConverter.h>
+
+#include <algorithm>
 bool PngToFramebufferConverter::decodeToFramebuffer(const std::string& path, GfxRenderer& renderer,
                                                     const RenderConfig& config) {
   if (!Storage.exists(path.c_str())) return false;
