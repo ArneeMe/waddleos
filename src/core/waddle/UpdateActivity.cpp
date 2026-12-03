@@ -108,7 +108,8 @@ void UpdateActivity::download() {
         if (now / 5 == shown / 5) return;  // redraw every 5%
         shown = now;
         percent = now;
-        requestUpdate();
+        // Immediate: the download runs inside loop(), so a deferred request waits until it is done.
+        requestUpdate(true);
       });
   waddle::wifi::off();
   if (result != HttpDownloader::OK) return fail("Nedlastingen feilet");
