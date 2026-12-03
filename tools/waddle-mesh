@@ -926,14 +926,15 @@ def unit_health(ip, logs=False):
     problems = []
     if status.get("board") != "t5s3":
         problems.append(f"board is {status.get('board')!r}, not t5s3")
-    if not ident.get("radio"):
+    # The radio and GPS start only once the unit is in a network (a new unit sends nothing).
+    if ident.get("configured") and not ident.get("radio"):
         problems.append("radio did not start")
     if status.get("rolledBack"):
         problems.append("its last update crashed and was undone")
     if diag:
         if not diag.get("sd"):
             problems.append("no SD card (or it does not work)")
-        if not diag.get("clockSet"):
+        if not diag.get("clockSet") and ident.get("configured"):
             problems.append("its clock is not set (no GPS fix or server contact yet)")
         if diag.get("crashReport"):
             problems.append("it crashed once: crash_report.txt is on its SD card")
@@ -941,8 +942,8 @@ def unit_health(ip, logs=False):
             problems.append(f"it last restarted because of {diag['resetReason']}")
         if diag.get("heapLargest", 1 << 20) < 40000:
             problems.append(f"little free memory ({diag['heapLargest'] // 1024} KB in one piece)")
-    parts = [ident.get("version") or status.get("version", "?"),
-             "radio OK" if ident.get("radio") else "radio FAILED",
+    radio = "radio OK" if ident.get("radio") else "radio FAILED" if ident.get("configured") else "radio off until set up"
+    parts = [ident.get("version") or status.get("version", "?"), radio,
              f"GPS {ident.get('gps', '?')}", f"battery {ident.get('battery', '?')} %",
              f"member {ident['me']} ({ident.get('name')})" if ident.get("configured") else "not set up"]
     text = " · ".join(parts)
@@ -988,7 +989,7 @@ def new_unit(args):
         return 0
 
     say(f"\nOn the unit: the penguin, then Hjem. Open {B}Meldinger{N} and tap the text to start")
-    say("File Transfer, join your Wi-Fi, and type the address it shows here.")
+    say("File Transfer, join your Wi-Fi, and type the IP address it shows (192.168.x.x) here.")
     ip = ask("Address")
     ok, text = unit_health(ip)
     say(f"  {G if ok else R}{'✓' if ok else '✗'}{N} {text}")
