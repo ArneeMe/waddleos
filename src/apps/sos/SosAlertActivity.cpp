@@ -54,12 +54,13 @@ void SosActivity::loop() {
     // Any button or tap stops it; nothing has been sent.
     if (mappedInput.wasScreenTapped(x, y) || mappedInput.wasReleased(Button::Confirm) ||
         mappedInput.wasReleased(Button::Back) || mappedInput.wasHomeGesture()) {
-      activityManager.goHome();
+      activityManager.goHome(/*cleanInitialRefresh=*/true);
       return;
     }
     const unsigned long elapsed = millis() - countdownFrom;
     if (elapsed >= COUNTDOWN_MS) {
       countdownFrom = 0;
+      clean = true;
       node().startSos();
       requestUpdate();
     } else if (int(COUNTDOWN_MS - elapsed + 999) / 1000 != shownSeconds) {
@@ -69,12 +70,12 @@ void SosActivity::loop() {
   }
   if (mappedInput.wasScreenTapped(x, y) && y >= cancelY && y < cancelY + 90) {
     node().cancelSos();
-    activityManager.goHome();
+    activityManager.goHome(/*cleanInitialRefresh=*/true);
     return;
   }
   // Back leaves the screen; the SOS keeps going (Hjem shows it).
   if (mappedInput.wasReleased(Button::Back) || mappedInput.wasHomeGesture()) {
-    activityManager.goHome();
+    activityManager.goHome(/*cleanInitialRefresh=*/true);
     return;
   }
   // Answers coming in, or once a minute for the position line.
@@ -95,7 +96,8 @@ void SosActivity::render(RenderLock&&) {
     renderer.drawCenteredText(UI_12_FONT_ID, 330, line, false, EpdFontFamily::BOLD);
     renderer.drawCenteredText(UI_12_FONT_ID, 370, "Trykk hvor som helst for å stoppe", false);
     whiteButton(renderer, height - 220, "Stopp");
-    renderer.displayBuffer(HalDisplay::FAST_REFRESH);
+    renderer.displayBuffer(clean ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH);
+    clean = false;
     return;
   }
   drawnAt = millis();
@@ -140,7 +142,8 @@ void SosActivity::render(RenderLock&&) {
   }
   cancelY = height - 220;
   whiteButton(renderer, cancelY, "Avbryt SOS");
-  renderer.displayBuffer();
+  renderer.displayBuffer(clean ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH);
+  clean = false;
 }
 
 // --- Someone else's SOS -----------------------------------------------------------
@@ -160,7 +163,8 @@ void SosAlertActivity::loop() {
       mappedInput.wasScreenTapped(x, y)) {
     // "Sett" tells the sender someone has seen it.
     node().acknowledgeSos(from);
-    finish();
+    // Home, drawn clean: a quick redraw over the black screen leaves a ghost.
+    activityManager.goHome(/*cleanInitialRefresh=*/true);
     return;
   }
   if (node().changes() != shownChanges) requestUpdate();  // a newer position, or cancelled
@@ -204,5 +208,6 @@ void SosAlertActivity::render(RenderLock&&) {
   renderer.drawCenteredText(UI_12_FONT_ID, y, battery, false);
   renderer.drawCenteredText(UI_12_FONT_ID, y + 40, meshui::agoText(p.time).c_str(), false);
   whiteButton(renderer, height - 220, "Sett");
-  renderer.displayBuffer();
+  renderer.displayBuffer(clean ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH);
+  clean = false;
 }
