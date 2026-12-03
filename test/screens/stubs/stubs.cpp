@@ -182,10 +182,16 @@ const std::vector<apps::Builtin>& apps::builtins() {
   return list;
 }
 void apps::openBuiltin(size_t) {}
-bool apps::net::get(const std::string& url, std::string& body, size_t, std::string& err) {
+bool apps::net::get(const std::string& url, std::string& body, size_t, std::string& err, const std::string&) {
   // .../waddle/<path>: sd/web/<path> when the screen sets one up, else this checkout's.
+  // Any other https://<host>/<path>?query: sd/web/<host>/<path>.
   const size_t at = url.find("/waddle/");
-  const std::string path = at == std::string::npos ? "" : url.substr(at + 8);
+  std::string path;
+  if (at != std::string::npos) {
+    path = url.substr(at + 8);
+  } else if (url.rfind("https://", 0) == 0) {
+    path = url.substr(8, url.find('?') == std::string::npos ? std::string::npos : url.find('?') - 8);
+  }
   std::ifstream in(std::filesystem::exists(sim::rootDir + "/web/" + path) ? sim::rootDir + "/web/" + path : path);
   if (!in) {
     err = "ikke i simulatoren";

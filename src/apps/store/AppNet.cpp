@@ -41,7 +41,8 @@ bool enoughHeap(std::string& err) {
 
 }  // namespace
 
-bool get(const std::string& url, std::string& body, const size_t maxBytes, std::string& err) {
+bool get(const std::string& url, std::string& body, const size_t maxBytes, std::string& err,
+         const std::string& agent) {
   body.clear();
   if (!online(err) || !enoughHeap(err)) return false;
   bool tooBig = false;
@@ -52,7 +53,7 @@ bool get(const std::string& url, std::string& body, const size_t maxBytes, std::
     }
     body.append(reinterpret_cast<const char*>(data), len);
     return true;
-  });
+  }, "", "", agent.empty() ? std::vector<HttpDownloader::Header>{} : std::vector<HttpDownloader::Header>{{"User-Agent", agent}});
   if (ok) return true;
   err = tooBig ? "svaret er for stort" : "fikk ikke hentet " + url;
   return false;

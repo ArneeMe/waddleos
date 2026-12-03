@@ -56,13 +56,17 @@ Back (or the home gesture) always closes the app.
 
 **app**: `redraw(mode)` (`"fast"`, `"half"` or `"full"` refresh), `every(ms)`
 (0 stops), `ask(prompt, text)` (opens the keyboard; the result goes to `answer`), `close()`, `millis()`, `time()` (unix seconds, 0 when the clock is
-not set), `device()`.
+not set), `localtime(t)` (`year`, `month`, `day`, `hour`, `min`, `wday` with 1 =
+Monday, in the device's time zone; `t` defaults to now), `position()` (lat, lon
+from the T5's GPS, or nil without a fix), `device()`.
 
 **storage** (its own data folder; plain file names): `read(name)` (nil when
 missing), `write(name, text)`, `remove(name)`, `list()`.
 
 **net** (only with `"net": true`; joins the saved Wi-Fi, which goes off again
-when the app closes): `get(url)` (body, or nil and why), `download(url, name)`
+when the app closes): `get(url, {agent = "..."})` (body, or nil and why; `agent`
+replaces the neutral User-Agent for services that want to know which app asks,
+like MET), `download(url, name)`
 (into the data folder).
 
 **books** (only with `"net"` and `"books"`): `download(url, "Tittel.epub")` into
@@ -76,6 +80,16 @@ when the app closes): `get(url)` (body, or nil and why), `download(url, name)`
   title, author, bytes, tab-separated), added with `waddle book --hylle
   <checkout>`, with a search on title and author. Only books that are free in
   both the US and Norway (the author dead more than 70 years): the repo is public.
+
+- **Vær** (`apps/vaer`): the forecast from MET Norge for saved places and, on
+  the T5 with a GPS fix, for where you are. Places are found in Kartverket's
+  place names. By the sea it shows the next high and low water (Kartverket's
+  tide table) and always sunrise and sunset. The last forecast for each place
+  stays in its data folder, so it can be read without a net. Ported from the
+  Vær and Flo phone apps in ArneeMe/apps.
+- **Tallspill** (`apps/tallspill`): the numbers round from Countdown, from the
+  phone app of the same name. The search tries one step, then two, so the first
+  answers are the shortest, and runs a little at a time from `tick()`.
 
 ## Limits
 

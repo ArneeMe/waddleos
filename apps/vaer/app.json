@@ -1,0 +1,10 @@
+{
+  "name": "Vær",
+  "description": "Været for stedene dine fra MET Norge, også uten nett",
+  "version": 1,
+  "devices": [
+    "x4pro",
+    "t5"
+  ],
+  "net": true
+}
