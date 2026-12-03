@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <strings.h>
 #include <string>
 
 #include "WifiPowerSaveGuard.h"
@@ -32,6 +33,15 @@ void applyCommonClientSetup(freeink::SecureHttpClient& http) {
   // append a second User-Agent header, which strict servers reject (aiohttp
   // answers 400 "Duplicate 'User-Agent' header found").
   http.setUserAgent(waddle::privacy::USER_AGENT);
+}
+
+// A caller's User-Agent replaces the neutral one instead of becoming a second header.
+void addHeader(freeink::SecureHttpClient& http, const HttpDownloader::Header& h) {
+  if (strcasecmp(h.first.c_str(), "User-Agent") == 0) {
+    http.setUserAgent(h.second);
+  } else {
+    http.addHeader(h.first, h.second);
+  }
 }
 
 // Written after every request, and read by the UI right after a failure.
@@ -61,7 +71,7 @@ HttpDownloader::DownloadError runGetSecure(const std::string& url, const std::st
         // redirect elsewhere (or to plain http) gets neither.
         if (sameOrigin) {
           if (!username.empty() && !password.empty()) http.setBasicAuth(username, password);
-          for (const auto& h : headers) http.addHeader(h.first, h.second);
+          for (const auto& h : headers) addHeader(http, h);
         }
         LOG_DBG("HTTP", "wolfSSL GET: %s (heap %u, max block %u)", url.c_str(), (unsigned)ESP.getFreeHeap(),
                 (unsigned)ESP.getMaxAllocHeap());
@@ -136,7 +146,7 @@ bool HttpDownloader::fetchUrl(const std::string& url, const DataCallback& onData
       } else if (!options.username.empty() && !options.password.empty()) {
         http.setBasicAuth(options.username, options.password);
       }
-      for (const auto& h : options.headers) http.addHeader(h.first, h.second);
+      for (const auto& h : options.headers) addHeader(http, h);
     }
     if (!options.accept.empty()) http.addHeader("Accept", options.accept);
     if (!options.acceptLanguage.empty()) http.addHeader("Accept-Language", options.acceptLanguage);
