@@ -29,6 +29,7 @@
 
 #include "apps/notes/NotesActivity.h"
 #include "core/components/UITheme.h"
+#include "apps/map/MapTiles.h"
 #include "Stubs.h"
 #include "apps/map/MapActivity.h"
 #include "apps/store/AppActivity.h"
@@ -608,8 +609,30 @@ int main(int argc, char** argv) {
     show(info, "t5-gruppe");
   }
   {
+    // Before "Last ned": the dots on a blank map.
     MapActivity map(renderer, mappedInputManager);
-    show(map, "t5-kart");
+    show(map, "t5-kart-tomt");
+  }
+  {
+    // With the area around home on the card (stand-in tiles: the real ones
+    // come from Kartverket, which this test cannot reach).
+    for (int z = 13; z <= 15; z++) {
+      const double x = maptiles::lonToX(HOME_LON, z) / maptiles::SIZE, y = maptiles::latToY(HOME_LAT, z) / maptiles::SIZE;
+      for (int dx = -3; dx <= 3; dx++) {
+        for (int dy = -3; dy <= 3; dy++) {
+          const maptiles::Tile t{uint8_t(z), uint32_t(x) + dx, uint32_t(y) + dy};
+          const std::string path = sim::rootDir + maptiles::path(t);
+          std::filesystem::create_directories(std::filesystem::path(path).parent_path());
+          std::ofstream(path) << "png";
+        }
+      }
+    }
+    MapActivity map(renderer, mappedInputManager);
+    show(map, "t5-kart", [](Activity& screen) {
+      screen.render(RenderLock());
+      sim::tap(350, 826);  // "Alle"
+      screen.loop();
+    });
   }
   {
     T5SettingsActivity settings(renderer, mappedInputManager);

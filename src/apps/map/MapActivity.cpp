@@ -1,6 +1,8 @@
 #include "MapActivity.h"
 
 #include <GfxRenderer.h>
+#include <HalDisplay.h>
+#include <HalStorage.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -10,6 +12,7 @@
 
 #include "apps/messages/MeshUi.h"
 #include "apps/messages/MessagesActivity.h"
+#include "apps/store/AppNet.h"
 #include "core/WaddleSettings.h"
 #include "core/MappedInputManager.h"
 #include "core/fontIds.h"
@@ -20,8 +23,6 @@
 namespace {
 
 constexpr int SIDE = 20;
-// Ring scales to pick from, in metres.
-constexpr double SCALES[] = {200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000};
 
 mesh::Node& node() { return mesh::Node::get(); }
 
@@ -46,8 +47,152 @@ bool myPosition(mesh::Position& mine) {
 MapActivity::MapActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
     : Activity("Map", renderer, mappedInput) {}
 
+namespace {
+
+constexpr int CONTROL_H = 64;
+constexpr int GAP = 10;
+
+// Everyone's last position, and mine.
+std::vector<mesh::Position> everyone() {
+  std::vector<mesh::Position> out;
+  mesh::Position mine;
+  if (myPosition(mine)) out.push_back(mine);
+  const auto& group = node().network();
+  for (uint8_t n = 1; n <= mesh::MAX_MEMBERS; n++) {
+    if (n != group.me && node().member(n).hasPosition) out.push_back(node().member(n).position);
+  }
+  return out;
+}
+
+double lat(const mesh::Position& p) { return p.latE7 / 1e7; }
+double lon(const mesh::Position& p) { return p.lonE7 / 1e7; }
+
+// A round length for the scale bar: 1, 2 or 5 times a power of ten, at most max metres.
+double roundLength(const double max) {
+  double unit = 1;
+  while (unit * 10 <= max) unit *= 10;
+  for (const double k : {5.0, 2.0, 1.0}) {
+    if (k * unit <= max) return k * unit;
+  }
+  return unit;
+}
+
+}  // namespace
+
 void MapActivity::onEnter() {
   Activity::onEnter();
+  mesh::Position mine;
+  if (myPosition(mine)) {
+    centerLat = lat(mine);
+    centerLon = lon(mine);
+    haveCenter = true;
+  } else {
+    fitAll();
+  }
+  requestUpdate();
+}
+
+void MapActivity::onExit() {
+  if (downloading) apps::net::off();
+  Activity::onExit();
+}
+
+// The centre and zoom that show everyone with a position.
+void MapActivity::fitAll() {
+  const auto all = everyone();
+  if (all.empty()) return;
+  double minLat = 90, maxLat = -90, minLon = 180, maxLon = -180;
+  for (const auto& p : all) {
+    minLat = std::min(minLat, lat(p));
+    maxLat = std::max(maxLat, lat(p));
+    minLon = std::min(minLon, lon(p));
+    maxLon = std::max(maxLon, lon(p));
+  }
+  centerLat = (minLat + maxLat) / 2;
+  centerLon = (minLon + maxLon) / 2;
+  haveCenter = true;
+  followMe = false;
+  const int width = renderer.getScreenWidth() - 80;
+  const int height = std::max(200, mapBottom - mapTop - 80);
+  zoom = maptiles::MIN_ZOOM;
+  for (int z = maptiles::MAX_ZOOM; z >= maptiles::MIN_ZOOM; z--) {
+    const double w = maptiles::lonToX(maxLon, z) - maptiles::lonToX(minLon, z);
+    const double h = maptiles::latToY(minLat, z) - maptiles::latToY(maxLat, z);
+    if (w <= width && h <= height) {
+      zoom = z;
+      break;
+    }
+  }
+}
+
+void MapActivity::press(const Control c) {
+  note.clear();
+  switch (c) {
+    case ZOOM_OUT:
+      zoom = std::max(maptiles::MIN_ZOOM, zoom - 1);
+      break;
+    case ZOOM_IN:
+      zoom = std::min(maptiles::MAX_ZOOM, zoom + 1);
+      break;
+    case ME: {
+      mesh::Position mine;
+      if (myPosition(mine)) {
+        centerLat = lat(mine);
+        centerLon = lon(mine);
+        haveCenter = followMe = true;
+      } else {
+        note = "Venter på egen posisjon";
+      }
+      break;
+    }
+    case ALL:
+      fitAll();
+      break;
+    case DOWNLOAD:
+      if (!haveCenter) {
+        note = "Ingen posisjon å laste ned kart rundt";
+        break;
+      }
+      queue = maptiles::missingAround(centerLat, centerLon);
+      if (queue.empty()) {
+        note = "Kartet rundt midten er alt lagret";
+        break;
+      }
+      downloading = true;
+      done = 0;
+      failures = 0;
+      break;
+    default:
+      break;
+  }
+  requestUpdate();
+}
+
+void MapActivity::downloadNext() {
+  if (done >= queue.size()) {
+    stopDownload("Kartet er lagret: " + std::to_string(queue.size()) + " kartbiter");
+    return;
+  }
+  const maptiles::Tile& t = queue[done];
+  const std::string path = maptiles::path(t);
+  Storage.mkdir(path.substr(0, path.rfind('/')).c_str());
+  std::string err;
+  if (apps::net::download(maptiles::url(t), path, err)) {
+    failures = 0;
+  } else if (++failures >= 5) {
+    stopDownload("Fikk ikke hentet kartet: " + err);
+    return;
+  }
+  done++;
+  if (done % 10 == 0 || done == queue.size()) requestUpdate();
+}
+
+void MapActivity::stopDownload(const std::string& why) {
+  downloading = false;
+  queue.clear();
+  queue.shrink_to_fit();
+  apps::net::off();
+  note = why;
   requestUpdate();
 }
 
@@ -59,15 +204,47 @@ void MapActivity::loop() {
   }
   int x = 0, y = 0;
   const bool tapped = mappedInput.wasScreenTapped(x, y);
-  if (tapped && y < toggleY) {
+  if (downloading) {
+    if (tapped) {
+      stopDownload("Stoppet etter " + std::to_string(done) + " av " + std::to_string(queue.size()) + " kartbiter");
+    } else {
+      downloadNext();
+    }
+    return;
+  }
+  if (tapped && y >= toggleY) {
+    MESH_SETTINGS.onTrip = MESH_SETTINGS.onTrip ? 0 : 1;
+    SETTINGS.saveToFile();
+    node().startCheck();
+    requestUpdate();
+    return;
+  }
+  if (tapped) {
+    for (int c = 0; c < CONTROLS; c++) {
+      if (controls[c].contains(x, y)) {
+        press(Control(c));
+        return;
+      }
+    }
     for (const auto& [n, box] : taps) {
       if (box.contains(x, y)) {
         activityManager.replaceActivity(std::make_unique<PersonActivity>(renderer, mappedInput, n));
         return;
       }
     }
+    if (haveCenter && y >= mapTop && y < mapBottom) {
+      // The tapped point becomes the centre.
+      const double wx = maptiles::lonToX(centerLon, zoom) + (x - renderer.getScreenWidth() / 2);
+      const double wy = maptiles::latToY(centerLat, zoom) + (y - (mapTop + mapBottom) / 2);
+      centerLon = maptiles::xToLon(wx, zoom);
+      centerLat = maptiles::yToLat(wy, zoom);
+      followMe = false;
+      note.clear();
+      requestUpdate();
+      return;
+    }
   }
-  if (mappedInput.wasReleased(Button::Confirm) || (tapped && y >= toggleY)) {
+  if (mappedInput.wasReleased(Button::Confirm)) {
     MESH_SETTINGS.onTrip = MESH_SETTINGS.onTrip ? 0 : 1;
     SETTINGS.saveToFile();
     node().startCheck();
@@ -75,7 +252,15 @@ void MapActivity::loop() {
     return;
   }
   // New positions, or once a minute for the ages.
-  if (node().changes() != shownChanges || millis() - drawnAt > 60000) requestUpdate();
+  if (node().changes() != shownChanges || millis() - drawnAt > 60000) {
+    mesh::Position mine;
+    if (followMe && myPosition(mine)) {
+      centerLat = lat(mine);
+      centerLon = lon(mine);
+      haveCenter = true;
+    }
+    requestUpdate();
+  }
 }
 
 void MapActivity::render(RenderLock&&) {
@@ -84,112 +269,128 @@ void MapActivity::render(RenderLock&&) {
   shownChanges = node().changes();
   drawnAt = millis();
   renderer.clearScreen();
-  const int top = meshui::drawTitle(renderer, "Kart");
+  mapTop = meshui::drawTitle(renderer, "Kart");
+  toggleY = height - 90;
+  mapBottom = toggleY - CONTROL_H - 2 * GAP;
+  const int mapH = mapBottom - mapTop;
   const auto& group = node().network();
-
-  mesh::Position mine;
-  const bool haveMine = myPosition(mine);
   taps.clear();
 
-  const int cx = width / 2;
-  const int cy = top + 250;
-  const int r = 210;
-  double farthest = 0;
-  for (uint8_t n = 1; n <= mesh::MAX_MEMBERS; n++) {
-    const auto& st = node().member(n);
-    if (n != group.me && st.hasPosition && haveMine) farthest = std::max(farthest, meshui::distanceM(mine, st.position));
-  }
-  double scale = SCALES[0];
-  for (const double s : SCALES) {
-    scale = s;
-    if (farthest <= s) break;
-  }
-
-  for (int k = 1; k <= 3; k++) {
-    const int rr = r * k / 3;
-    renderer.drawArc(rr, cx, cy, 1, 1, 1, true);
-    renderer.drawArc(rr, cx, cy, -1, 1, 1, true);
-    renderer.drawArc(rr, cx, cy, 1, -1, 1, true);
-    renderer.drawArc(rr, cx, cy, -1, -1, 1, true);
-    // Each ring's distance, on its right side (the outer one below, as before).
-    if (k < 3) {
-      const std::string ring = meshui::distanceText(scale * k / 3);
-      renderer.drawText(SMALL_FONT_ID, cx + rr + 4, cy - 10, ring.c_str());
+  // The map pieces, then white over what hangs outside the map.
+  int tiles = 0;
+  const double left = maptiles::lonToX(centerLon, zoom) - width / 2.0;
+  const double top = maptiles::latToY(centerLat, zoom) - mapH / 2.0;
+  if (haveCenter) {
+    const int s = maptiles::SIZE;
+    for (int tx = int(std::floor(left / s)); tx * s < left + width; tx++) {
+      for (int ty = int(std::floor(top / s)); ty * s < top + mapH; ty++) {
+        if (tx < 0 || ty < 0 || tx >= (1 << zoom) || ty >= (1 << zoom)) continue;
+        const maptiles::Tile t{uint8_t(zoom), uint32_t(tx), uint32_t(ty)};
+        if (maptiles::draw(renderer, t, int(std::lround(tx * s - left)), mapTop + int(std::lround(ty * s - top)))) {
+          tiles++;
+        }
+      }
     }
   }
-  renderer.drawCenteredText(UI_12_FONT_ID, cy - r - 34, "N", true, EpdFontFamily::BOLD);
-  const int xs[] = {cx, cx - 11, cx + 11};
-  const int ys[] = {cy - 14, cy + 10, cy + 10};
-  renderer.fillPolygon(xs, ys, 3);
-  const std::string scaleText = meshui::distanceText(scale);
-  renderer.drawText(SMALL_FONT_ID, cx + r - renderer.getTextWidth(SMALL_FONT_ID, scaleText.c_str()), cy + r - 4,
-                    scaleText.c_str());
+  renderer.fillRect(0, 0, width, mapTop, false);
+  renderer.fillRect(0, mapBottom, width, height - mapBottom, false);
+  meshui::drawTitle(renderer, "Kart");
+  renderer.drawLine(0, mapBottom, width, mapBottom, 2, true);
 
-  // Everyone on the compass; in the list the nearest first, as many as fit.
-  std::vector<uint8_t> people;
-  for (uint8_t n = 1; n <= mesh::MAX_MEMBERS; n++) {
-    if (n != group.me && group.member(n)->present) people.push_back(n);
-  }
-  auto distance = [&](const uint8_t n) {
-    const auto& st = node().member(n);
-    return st.hasPosition && haveMine ? meshui::distanceM(mine, st.position) : 1e12;
+  // A label on white, so it reads on top of the map.
+  const auto label = [&](const int x, const int y, const char* text, const int font, const EpdFontFamily::Style style) {
+    const int w = renderer.getTextWidth(font, text, style);
+    renderer.fillRect(x - 4, y - 2, w + 8, renderer.getLineHeight(font) + 4, false);
+    renderer.drawText(font, x, y, text, true, style);
+    return w;
   };
-  std::stable_sort(people.begin(), people.end(), [&](const uint8_t a, const uint8_t b) {
-    return node().member(a).sos != node().member(b).sos ? node().member(a).sos : distance(a) < distance(b);
-  });
-  int listY = cy + r + 30;
-  const int listEnd = height - 90 - 40;
-  size_t shown = 0;
-  for (const uint8_t n : people) {
-    const auto& st = node().member(n);
-    std::string line;
-    if (!st.hasPosition) {
-      line = "Ingen posisjon ennå";
-    } else if (!haveMine) {
-      line = "Venter på egen posisjon · " + meshui::agoText(st.position.time);
-    } else {
-      const double d = meshui::distanceM(mine, st.position);
-      const double b = meshui::bearingDeg(mine, st.position);
-      line = meshui::distanceText(d) + " " + meshui::directionText(b) + " · " + meshui::agoText(st.position.time);
-      const double frac = std::min(1.0, d / scale);
-      const int px = cx + int(r * frac * std::sin(b * M_PI / 180.0));
-      const int py = cy - int(r * frac * std::cos(b * M_PI / 180.0));
-      renderer.fillRoundedRect(px - 9, py - 9, 18, 18, 9, Color::Black);
-      renderer.drawText(UI_12_FONT_ID, px + 14, py - 14, group.name(n), true, EpdFontFamily::BOLD);
-      taps.push_back({n, Box{px - 30, py - 30, 60 + renderer.getTextWidth(UI_12_FONT_ID, group.name(n)), 60}});
+
+  if (!haveCenter) {
+    renderer.drawCenteredText(UI_12_FONT_ID, mapTop + mapH / 2 - 20, "Ingen posisjoner ennå", true, EpdFontFamily::BOLD);
+  } else {
+    // Everyone with a position: a dot and the name. Me: a ring.
+    const auto toScreen = [&](const mesh::Position& p, int& sx, int& sy) {
+      sx = int(std::lround(maptiles::lonToX(lon(p), zoom) - left));
+      sy = mapTop + int(std::lround(maptiles::latToY(lat(p), zoom) - top));
+      return sx >= 0 && sx < width && sy >= mapTop && sy < mapBottom;
+    };
+    for (uint8_t n = 1; n <= mesh::MAX_MEMBERS; n++) {
+      const auto& st = node().member(n);
+      int sx = 0, sy = 0;
+      if (n == group.me || !st.hasPosition || !toScreen(st.position, sx, sy)) continue;
+      renderer.fillRoundedRect(sx - 13, sy - 13, 26, 26, 13, Color::White);
+      renderer.fillRoundedRect(sx - 9, sy - 9, 18, 18, 9, Color::Black);
+      std::string name = group.name(n);
+      if (st.sos) name = "SOS " + name;
+      const int w = label(sx + 16, sy - 16, name.c_str(), UI_12_FONT_ID, EpdFontFamily::BOLD);
+      taps.push_back({n, Box{sx - 30, sy - 30, 60 + w, 60}});
     }
-    if (st.sos) line = "SOS! " + line;
-    if (listY + 72 + 30 > listEnd) continue;  // still on the compass, not in the list
-    renderer.drawText(UI_12_FONT_ID, SIDE, listY, group.name(n), true, EpdFontFamily::BOLD);
-    renderer.drawText(UI_10_FONT_ID, SIDE, listY + 32, line.c_str());
-    renderer.drawText(UI_12_FONT_ID, width - SIDE - 20, listY + 14, ">", true, EpdFontFamily::BOLD);
-    taps.push_back({n, Box{0, listY - 8, width, 72}});
-    listY += 72;
-    shown++;
-  }
-  if (shown < people.size()) {
-    const std::string more = "og " + std::to_string(people.size() - shown) + " til";
-    renderer.drawText(UI_10_FONT_ID, SIDE, listY - 4, more.c_str());
-    listY += 26;
+    mesh::Position mine;
+    int sx = 0, sy = 0;
+    if (myPosition(mine) && toScreen(mine, sx, sy)) {
+      renderer.fillRoundedRect(sx - 16, sy - 16, 32, 32, 16, Color::White);
+      renderer.drawRoundedRect(sx - 13, sy - 13, 26, 26, 4, 13, true);
+      renderer.fillRoundedRect(sx - 4, sy - 4, 8, 8, 4, Color::Black);
+    }
+
+    // The scale, bottom left.
+    const double metres = roundLength(120 * maptiles::metresPerPixel(centerLat, zoom));
+    const int bar = int(metres / maptiles::metresPerPixel(centerLat, zoom));
+    const int by = mapBottom - 24;
+    renderer.fillRect(SIDE - 8, by - 34, bar + 16 + 60, 46, false);
+    renderer.drawLine(SIDE, by, SIDE + bar, by, 4, true);
+    renderer.drawLine(SIDE, by - 10, SIDE, by + 2, 3, true);
+    renderer.drawLine(SIDE + bar, by - 10, SIDE + bar, by + 2, 3, true);
+    renderer.drawText(SMALL_FONT_ID, SIDE, by - 32, meshui::distanceText(metres).c_str());
+
+    if (tiles == 0 && !downloading) {
+      const int boxY = mapTop + 20;  // above the middle, where I am
+      renderer.fillRoundedRect(SIDE, boxY, width - 2 * SIDE, 110, 14, Color::White);
+      renderer.drawRoundedRect(SIDE, boxY, width - 2 * SIDE, 110, 2, 14, true);
+      renderer.drawCenteredText(UI_12_FONT_ID, boxY + 18, "Ingen kart lagret her", true, EpdFontFamily::BOLD);
+      renderer.drawCenteredText(UI_10_FONT_ID, boxY + 60, "«Last ned» henter kartet rundt midten");
+    }
   }
 
-  std::string self = haveMine ? "Du: " + meshui::coordinatesText(mine) : std::string("Du: ingen posisjon");
-  if (haveMine && mine.altitude) self += " · " + std::to_string(mine.altitude) + " moh";
-  renderer.drawText(UI_10_FONT_ID, SIDE, listY + 4, self.c_str());
+  if (downloading) {
+    const int boxY = mapTop + mapH / 2 - 70;
+    renderer.fillRoundedRect(SIDE, boxY, width - 2 * SIDE, 140, 14, Color::White);
+    renderer.drawRoundedRect(SIDE, boxY, width - 2 * SIDE, 140, 2, 14, true);
+    renderer.drawCenteredText(UI_12_FONT_ID, boxY + 18, "Laster ned kartet", true, EpdFontFamily::BOLD);
+    const std::string count = std::to_string(done) + " av " + std::to_string(queue.size()) + " kartbiter";
+    renderer.drawCenteredText(UI_10_FONT_ID, boxY + 58, count.c_str());
+    renderer.drawCenteredText(UI_10_FONT_ID, boxY + 92, "Trykk for å stoppe");
+  } else if (!note.empty()) {
+    label(SIDE, mapTop + 12, note.c_str(), UI_10_FONT_ID, EpdFontFamily::REGULAR);
+  }
 
-  toggleY = height - 90;
+  // − + Meg Alle Last ned
+  const char* names[CONTROLS] = {"−", "+", "Meg", "Alle", "Last ned"};
+  const int small = 70;
+  const int wide = (width - 2 * SIDE - 2 * small - 4 * GAP) / 3;
+  int cx = SIDE;
+  const int cy = mapBottom + GAP;
+  for (int c = 0; c < CONTROLS; c++) {
+    const int w = c < 2 ? small : wide;
+    controls[c] = Box{cx, cy, w, CONTROL_H};
+    renderer.drawRoundedRect(cx, cy, w, CONTROL_H, 2, 12, true);
+    const int tw = renderer.getTextWidth(UI_12_FONT_ID, names[c], EpdFontFamily::BOLD);
+    renderer.drawText(UI_12_FONT_ID, cx + (w - tw) / 2, cy + 18, names[c], true, EpdFontFamily::BOLD);
+    cx += w + GAP;
+  }
+
   const bool on = MESH_SETTINGS.onTrip;
-  char label[48];
-  snprintf(label, sizeof(label), on ? "På tur: deler posisjon hvert %u. min" : "Hjemme: deler ikke posisjon",
+  char text[48];
+  snprintf(text, sizeof(text), on ? "På tur: deler posisjon hvert %u. min" : "Hjemme: deler ikke posisjon",
            static_cast<unsigned>(MESH_SETTINGS.positionMinutes));
   if (on) {
     renderer.fillRoundedRect(SIDE, toggleY + 10, width - 2 * SIDE, 64, 14, Color::Black);
   } else {
     renderer.drawRoundedRect(SIDE, toggleY + 10, width - 2 * SIDE, 64, 2, 14, true);
   }
-  const int lw = renderer.getTextWidth(UI_12_FONT_ID, label, EpdFontFamily::BOLD);
-  renderer.drawText(UI_12_FONT_ID, (width - lw) / 2, toggleY + 28, label, !on, EpdFontFamily::BOLD);
-  renderer.displayBuffer();
+  const int lw = renderer.getTextWidth(UI_12_FONT_ID, text, EpdFontFamily::BOLD);
+  renderer.drawText(UI_12_FONT_ID, (width - lw) / 2, toggleY + 28, text, !on, EpdFontFamily::BOLD);
+  renderer.displayBuffer(downloading ? HalDisplay::FAST_REFRESH : HalDisplay::HALF_REFRESH);
 }
 
 // --- One person ----------------------------------------------------------------
