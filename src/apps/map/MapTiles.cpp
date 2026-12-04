@@ -1,11 +1,15 @@
 #include "MapTiles.h"
 
+#include <ArduinoJson.h>
 #include <HalStorage.h>
 
 #include <Epub/converters/PngToFramebufferConverter.h>
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+
+#include "apps/store/AppNet.h"
 
 namespace maptiles {
 
@@ -65,6 +69,59 @@ std::vector<Tile> missingAround(const double lat, const double lon) {
     }
   }
   return out;
+}
+
+namespace {
+std::string urlEncode(const std::string& text) {
+  std::string out;
+  char hex[4];
+  for (const unsigned char ch : text) {
+    if (isalnum(ch) || ch == '-' || ch == '_' || ch == '.' || ch == '~') {
+      out += char(ch);
+    } else {
+      snprintf(hex, sizeof(hex), "%%%02X", ch);
+      out += hex;
+    }
+  }
+  return out;
+}
+constexpr const char* CENTER_PATH = "/Kart/midten.txt";
+}  // namespace
+
+bool findPlace(const std::string& query, double& lat, double& lon, std::string& name, std::string& err) {
+  std::string body;
+  const std::string url = "https://ws.geonorge.no/stedsnavn/v1/navn?fuzzy=true&utkoordsys=4258&treffPerSide=1&sok=" +
+                          urlEncode(query);
+  const bool ok = apps::net::get(url, body, 16 * 1024, err);
+  apps::net::off();
+  if (!ok) return false;
+  JsonDocument doc;
+  if (deserializeJson(doc, body)) {
+    err = "forsto ikke svaret fra Kartverket";
+    return false;
+  }
+  JsonObject hit = doc["navn"][0];
+  if (hit.isNull() || hit["representasjonspunkt"].isNull()) {
+    err = "fant ikke " + query;
+    return false;
+  }
+  lat = hit["representasjonspunkt"]["nord"] | 0.0;
+  lon = hit["representasjonspunkt"]["øst"] | 0.0;
+  name = hit["stedsnavn"][0]["skrivemåte"] | query.c_str();
+  return lat != 0.0 || lon != 0.0;
+}
+
+void saveCenter(const double lat, const double lon, const int zoom) {
+  Storage.mkdir("/Kart");
+  char text[64];
+  snprintf(text, sizeof(text), "%.5f %.5f %d", lat, lon, zoom);
+  Storage.writeFile(CENTER_PATH, String(text));
+}
+
+bool loadCenter(double& lat, double& lon, int& zoom) {
+  if (!Storage.exists(CENTER_PATH)) return false;
+  const String text = Storage.readFile(CENTER_PATH);
+  return sscanf(text.c_str(), "%lf %lf %d", &lat, &lon, &zoom) == 3;
 }
 
 }  // namespace maptiles
