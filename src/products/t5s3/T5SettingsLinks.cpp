@@ -30,7 +30,8 @@ void openT5Setting(const T5SettingsActivity::Row row) {
 // Apper on the T5: what is not about the mesh, before the script apps.
 const std::vector<apps::Builtin>& apps::builtins() {
   static const std::vector<Builtin> list = {{"Bøker", "Biblioteket på minnekortet"},
-                                            {"Nyheter", "NRK, hentes når du åpner den"}};
+                                            {"Nyheter", "NRK, hentes når du åpner den"},
+                                            {"Filoverføring", "For waddle mesh check og bøker fra PC-en"}};
   return list;
 }
 
@@ -40,5 +41,8 @@ void apps::openBuiltin(const size_t index) {
   } else if (index == 1) {
     activityManager.replaceActivity(std::make_unique<NewsActivity>(
         activityManager.getRenderer(), activityManager.getMappedInput(), waddle::news::due()));
+  } else if (index == 2) {
+    // Once the unit is set up, Meldinger no longer opens it: this is the way in.
+    activityManager.goToFileTransfer();
   }
 }

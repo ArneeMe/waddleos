@@ -1004,7 +1004,7 @@ def check(args):
     units = load(MESH).get("units", [])
     if not units:
         raise RuntimeError("no units set up from this computer yet: `waddle mesh setup` or `join` first")
-    say(f"\n{B}🐧 waddle mesh check{N}  {DIM}(each unit on File Transfer → Join a Network){N}\n")
+    say(f"\n{B}🐧 waddle mesh check{N}  {DIM}(each unit on Apper → Filoverføring → Koble til et nettverk){N}\n")
     bad = 0
     for m in units:
         ok, text = unit_health(m["ip"], logs="--logs" in args)
