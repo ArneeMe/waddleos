@@ -453,7 +453,12 @@ void Node::loop() {
     gps::wake();
     gps::poll();
     const gps::Fix& fix = gps::lastFix();
-    if (fix.valid && !unixNow()) halClock.setUtc(fix.time);
+    // GPS time is right: it also corrects a clock that is wrong (a new unit's
+    // clock can start on any date).
+    if (fix.valid) {
+      const uint32_t gpsNow = fix.time + (millis() - gps::lastFixAtMs()) / 1000;
+      if (!unixNow() || std::abs(int64_t(gpsNow) - int64_t(unixNow())) > 60) halClock.setUtc(gpsNow);
+    }
   } else if (gps::awake()) {
     gps::sleep();
   }
