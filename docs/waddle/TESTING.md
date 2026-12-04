@@ -60,6 +60,10 @@ Radio and GPS (look in the log):
       map looks dithered.
 - [ ] Kart → "Last ned" → "Oslo": the map moves to Oslo and downloads; opening
       Kart again without a GPS fix shows Oslo.
+- [ ] `waddle add -d /Ruter tur.gpx`, then Kart → Rute → the route: the line
+      shows with "km igjen" going down as you walk it.
+- [ ] A walk "På tur": /Turer has a GPX of it (open it in Tur), and the line
+      shows on Kart while walking.
 
 Setup and messages (two units, or one unit and the gateway):
 - [ ] Meldinger on a new unit says "ikke satt opp"; tapping it opens File Transfer.

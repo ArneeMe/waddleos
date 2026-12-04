@@ -11,6 +11,7 @@
 #include <algorithm>
 
 #include "T5HomeActivity.h"
+#include "apps/map/Gpx.h"
 #include "apps/messages/MeshUi.h"
 #include "apps/news/NewsActivity.h"
 #include "apps/news/NewsPaper.h"
@@ -54,6 +55,7 @@ void loop() {
   // Just joined a network (`waddle mesh join`): start it without a restart.
   if (mesh::web::takeNetworkChanged()) node.begin();
   node.loop();
+  gpx::recordLoop();  // the trip, while "På tur"
 
   if (gpio.isPressed(HalGPIO::BTN_DOWN)) {
     if (!userButtonSince) userButtonSince = millis();
