@@ -10,6 +10,7 @@
 #include <cmath>
 #include <vector>
 
+#include "RoutesActivity.h"
 #include "apps/messages/MeshUi.h"
 #include "apps/messages/MessagesActivity.h"
 #include "apps/store/AppNet.h"
@@ -68,6 +69,45 @@ std::vector<mesh::Position> everyone() {
 double lat(const mesh::Position& p) { return p.latE7 / 1e7; }
 double lon(const mesh::Position& p) { return p.lonE7 / 1e7; }
 
+// Cohen-Sutherland: the part of a line inside the box, or false. Keeps far-off
+// points from turning into very long lines to draw.
+bool clipSegment(double& x1, double& y1, double& x2, double& y2, const double xmin, const double ymin,
+                 const double xmax, const double ymax) {
+  const auto code = [&](const double x, const double y) {
+    return (x < xmin ? 1 : 0) | (x > xmax ? 2 : 0) | (y < ymin ? 4 : 0) | (y > ymax ? 8 : 0);
+  };
+  int c1 = code(x1, y1), c2 = code(x2, y2);
+  for (int i = 0; i < 8; i++) {
+    if (!(c1 | c2)) return true;
+    if (c1 & c2) return false;
+    const int out = c1 ? c1 : c2;
+    double x = 0, y = 0;
+    if (out & 8) {
+      x = x1 + (x2 - x1) * (ymax - y1) / (y2 - y1);
+      y = ymax;
+    } else if (out & 4) {
+      x = x1 + (x2 - x1) * (ymin - y1) / (y2 - y1);
+      y = ymin;
+    } else if (out & 2) {
+      y = y1 + (y2 - y1) * (xmax - x1) / (x2 - x1);
+      x = xmax;
+    } else {
+      y = y1 + (y2 - y1) * (xmin - x1) / (x2 - x1);
+      x = xmin;
+    }
+    if (out == c1) {
+      x1 = x;
+      y1 = y;
+      c1 = code(x1, y1);
+    } else {
+      x2 = x;
+      y2 = y;
+      c2 = code(x2, y2);
+    }
+  }
+  return false;
+}
+
 // A round length for the scale bar: 1, 2 or 5 times a power of ten, at most max metres.
 double roundLength(const double max) {
   double unit = 1;
@@ -82,6 +122,10 @@ double roundLength(const double max) {
 
 void MapActivity::onEnter() {
   Activity::onEnter();
+  const std::string path = gpx::activeRoute();
+  if (!path.empty() && gpx::read(path, route)) {
+    routeName = path.substr(path.rfind('/') + 1, path.size() - path.rfind('/') - 5);
+  }
   mesh::Position mine;
   if (myPosition(mine)) {
     centerLat = lat(mine);
@@ -90,7 +134,12 @@ void MapActivity::onEnter() {
   } else {
     fitAll();
     // Nobody has a position: where the map was last downloaded.
-    if (!haveCenter && maptiles::loadCenter(centerLat, centerLon, zoom)) {
+    if (!haveCenter && !route.empty()) {
+      centerLat = route.front().lat;
+      centerLon = route.front().lon;
+      haveCenter = true;
+      followMe = false;
+    } else if (!haveCenter && maptiles::loadCenter(centerLat, centerLon, zoom)) {
       haveCenter = true;
       followMe = false;
     }
@@ -141,6 +190,11 @@ void MapActivity::press(const Control c) {
       zoom = std::min(maptiles::MAX_ZOOM, zoom + 1);
       break;
     case ME: {
+      // Already following me: the button says "Alle" and shows everyone.
+      if (followMe && haveCenter) {
+        fitAll();
+        break;
+      }
       mesh::Position mine;
       if (myPosition(mine)) {
         centerLat = lat(mine);
@@ -151,9 +205,9 @@ void MapActivity::press(const Control c) {
       }
       break;
     }
-    case ALL:
-      fitAll();
-      break;
+    case ROUTE:
+      activityManager.replaceActivity(std::make_unique<RoutesActivity>(renderer, mappedInput));
+      return;
     case DOWNLOAD: {
       // A place to download around ("Oslo"), or empty for around the middle.
       auto keyboard = std::make_unique<KeyboardEntryActivity>(
@@ -340,6 +394,27 @@ void MapActivity::render(RenderLock&&) {
   if (!haveCenter) {
     renderer.drawCenteredText(UI_12_FONT_ID, mapTop + mapH / 2 - 20, "Ingen posisjoner ennå", true, EpdFontFamily::BOLD);
   } else {
+    // The route (thick) and the trip being recorded (thin), clipped to the map.
+    renderer.setClipRect(0, mapTop, width, mapH);
+    const auto polyline = [&](const std::vector<gpx::Point>& points, const int thickness) {
+      double px = 0, py = 0;
+      for (size_t i = 0; i < points.size(); i++) {
+        const double x = maptiles::lonToX(points[i].lon, zoom) - left;
+        const double y = mapTop + maptiles::latToY(points[i].lat, zoom) - top;
+        if (i > 0) {
+          double x1 = px, y1 = py, x2 = x, y2 = y;
+          if (clipSegment(x1, y1, x2, y2, -10, mapTop - 10, width + 10, mapBottom + 10)) {
+            renderer.drawLine(int(x1), int(y1), int(x2), int(y2), thickness, true);
+          }
+        }
+        px = x;
+        py = y;
+      }
+    };
+    polyline(route, 4);
+    polyline(gpx::tripPoints(), 2);
+    renderer.setClipRect(0, 0, width, height);
+
     // Everyone with a position: a dot and the name. Me: a ring.
     const auto toScreen = [&](const mesh::Position& p, int& sx, int& sy) {
       sx = int(std::lround(maptiles::lonToX(lon(p), zoom) - left));
@@ -375,8 +450,15 @@ void MapActivity::render(RenderLock&&) {
     renderer.drawLine(SIDE + bar, by - 10, SIDE + bar, by + 2, 3, true);
     renderer.drawText(SMALL_FONT_ID, SIDE, by - 32, meshui::distanceText(metres).c_str());
 
+    if (!route.empty()) {
+      mesh::Position me;
+      const double left_m = myPosition(me) ? gpx::remaining(route, lat(me), lon(me)) : gpx::length(route);
+      const std::string text = routeName + " · " + meshui::distanceText(left_m) + (myPosition(me) ? " igjen" : "");
+      label(SIDE, mapTop + 12, text.c_str(), UI_10_FONT_ID, EpdFontFamily::BOLD);
+    }
+
     if (tiles == 0 && !downloading) {
-      const int boxY = mapTop + 20;  // above the middle, where I am
+      const int boxY = mapTop + 56;  // above the middle, where I am; below the route line
       renderer.fillRoundedRect(SIDE, boxY, width - 2 * SIDE, 110, 14, Color::White);
       renderer.drawRoundedRect(SIDE, boxY, width - 2 * SIDE, 110, 2, 14, true);
       renderer.drawCenteredText(UI_12_FONT_ID, boxY + 18, "Ingen kart lagret her", true, EpdFontFamily::BOLD);
@@ -393,11 +475,11 @@ void MapActivity::render(RenderLock&&) {
     renderer.drawCenteredText(UI_10_FONT_ID, boxY + 58, count.c_str());
     renderer.drawCenteredText(UI_10_FONT_ID, boxY + 92, "Trykk for å stoppe");
   } else if (!note.empty()) {
-    label(SIDE, mapTop + 12, note.c_str(), UI_10_FONT_ID, EpdFontFamily::REGULAR);
+    label(SIDE, mapTop + (route.empty() ? 12 : 48), note.c_str(), UI_10_FONT_ID, EpdFontFamily::REGULAR);
   }
 
   // − + Meg Alle Last ned
-  const char* names[CONTROLS] = {"−", "+", "Meg", "Alle", "Last ned"};
+  const char* names[CONTROLS] = {"−", "+", followMe && haveCenter ? "Alle" : "Meg", "Rute", "Last ned"};
   const int small = 70;
   const int wide = (width - 2 * SIDE - 2 * small - 4 * GAP) / 3;
   int cx = SIDE;

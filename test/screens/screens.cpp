@@ -30,6 +30,8 @@
 #include "apps/notes/NotesActivity.h"
 #include "core/components/UITheme.h"
 #include "apps/map/MapTiles.h"
+#include "apps/map/Gpx.h"
+#include "apps/map/RoutesActivity.h"
 #include "Stubs.h"
 #include "apps/map/MapActivity.h"
 #include "apps/store/AppActivity.h"
@@ -750,6 +752,32 @@ int main(int argc, char** argv) {
       NoteActivity note(renderer, mappedInputManager, "/Notater/2026-10-27 14-20-05.txt");
       show(note, "t5-notat");
     }
+  }
+  {
+    // A route from /Ruter on the map, and the list of routes and trips.
+    std::filesystem::create_directories(sim::rootDir + "/Ruter");
+    std::filesystem::create_directories(sim::rootDir + "/Turer");
+    {
+      std::ofstream gpx(sim::rootDir + "/Ruter/Kikut rundt.gpx");
+      gpx << "<?xml version=\"1.0\"?><gpx version=\"1.1\"><trk><name>Kikut</name><trkseg>\n";
+      for (int i = 0; i <= 60; i++) {
+        const double a = i / 60.0 * 6.2832;
+        gpx << "<trkpt lat=\"" << HOME_LAT + 0.012 * std::sin(a) + 0.006 << "\" lon='" << HOME_LON + 0.02 * std::cos(a) - 0.01
+            << "'></trkpt>\n";
+      }
+      gpx << "</trkseg></trk></gpx>\n";
+    }
+    std::ofstream(sim::rootDir + "/Turer/2026-10-25 10-02.gpx") << "<gpx></gpx>";
+    gpx::setActiveRoute("/Ruter/Kikut rundt.gpx");
+    {
+      MapActivity map(renderer, mappedInputManager);
+      show(map, "t5-kart-rute");
+    }
+    {
+      RoutesActivity routes(renderer, mappedInputManager);
+      show(routes, "t5-ruter");
+    }
+    gpx::setActiveRoute("");
   }
   {
     // Kari, tapped on the map.
