@@ -278,3 +278,6 @@ Setup code needs a tap on the T5 (security):
       on the T5's File Transfer screen, and go on by themselves after a tap (or OK).
 - [ ] The hotspot password on File Transfer is new after a restart, and the QR
       code still joins it.
+
+Beredskap (both devices):
+- [ ] Apper → Beredskap opens without an SD card; chapters page with taps and buttons.

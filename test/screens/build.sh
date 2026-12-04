@@ -50,7 +50,7 @@ sources=(
   src/products/t5s3/T5HomeActivity.cpp src/products/t5s3/T5SettingsActivity.cpp src/apps/notes/NotesActivity.cpp
   src/apps/store/LuaApp.cpp src/apps/store/AppActivity.cpp src/apps/store/AppsActivity.cpp src/apps/store/AppStore.cpp
   src/apps/messages/MeshUi.cpp src/apps/messages/MessagesActivity.cpp src/apps/messages/PlayUi.cpp
-  src/apps/map/MapActivity.cpp src/apps/map/MapTiles.cpp src/apps/map/Gpx.cpp src/apps/map/RoutesActivity.cpp src/apps/map/TripActivity.cpp src/apps/sos/SosAlertActivity.cpp
+  src/apps/beredskap/BeredskapActivity.cpp src/apps/map/MapActivity.cpp src/apps/map/MapTiles.cpp src/apps/map/Gpx.cpp src/apps/map/RoutesActivity.cpp src/apps/map/TripActivity.cpp src/apps/sos/SosAlertActivity.cpp
   # The mesh: the real node, store and crypto.
   src/services/mesh/MeshNode.cpp src/services/mesh/MeshReceive.cpp src/services/mesh/MeshKeys.cpp src/services/mesh/MeshServerSync.cpp src/services/mesh/MeshPairing.cpp src/services/mesh/MessageStore.cpp src/services/mesh/MeshConfig.cpp src/services/mesh/MeshGroups.cpp
   lib/WaddleMesh/src/*.cpp

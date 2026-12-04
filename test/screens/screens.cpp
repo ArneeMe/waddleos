@@ -30,6 +30,7 @@
 #include "apps/notes/NotesActivity.h"
 #include "core/components/UITheme.h"
 #include "apps/map/MapTiles.h"
+#include "apps/beredskap/BeredskapActivity.h"
 #include "apps/map/Gpx.h"
 #include "apps/map/RoutesActivity.h"
 #include "apps/map/TripActivity.h"
@@ -809,6 +810,29 @@ int main(int argc, char** argv) {
     show(trip, "t5-tur");
     sim::fix = fixBefore;
     sim::nowMs = msBefore;
+  }
+  {
+    // Beredskap: the chapters, and HLR opened.
+    {
+      BeredskapActivity book(renderer, mappedInputManager);
+      show(book, "t5-beredskap");
+    }
+    {
+      BeredskapActivity book(renderer, mappedInputManager);
+      show(book, "t5-beredskap-nodnumre", [](Activity& screen) {
+        const auto& m = UITheme::getInstance().getMetrics();
+        sim::tap(100, m.topPadding + m.headerHeight + 10 + 30);  // the first chapter
+        screen.loop();
+      });
+    }
+    {
+      BeredskapActivity book(renderer, mappedInputManager);
+      show(book, "t5-beredskap-hlr", [](Activity& screen) {
+        const auto& m = UITheme::getInstance().getMetrics();
+        sim::tap(100, m.topPadding + m.headerHeight + 10 + 64 + 30);  // the second chapter
+        screen.loop();
+      });
+    }
   }
   {
     // Kari, tapped on the map.
