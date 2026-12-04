@@ -27,6 +27,7 @@
 #include <string>
 #include <vector>
 
+#include "apps/notes/NotesActivity.h"
 #include "core/components/UITheme.h"
 #include "Stubs.h"
 #include "apps/map/MapActivity.h"
@@ -709,6 +710,23 @@ int main(int argc, char** argv) {
         sim::nowMs += 60;
       }
     });
+  }
+  {
+    // Notater: two notes, one old one-line note, and one opened.
+    std::filesystem::create_directories(sim::rootDir + "/Notater");
+    std::ofstream(sim::rootDir + "/Notater/2026-10-25 09-12-40.txt") << "Ringe rørleggeren";
+    std::ofstream(sim::rootDir + "/Notater/2026-10-26 18-03-11.txt")
+        << "Handleliste\nmelk, brød, kaffe, havregryn og to bokser makrell i tomat";
+    std::ofstream(sim::rootDir + "/Notater/2026-10-27 14-20-05.txt")
+        << "Tur til Kikut\nParkere ved Sognsvann. Ta med primus, kart og ekstra votter.\n\nKari tar med kakao.";
+    {
+      NotesActivity notes(renderer, mappedInputManager);
+      show(notes, "t5-notater");
+    }
+    {
+      NoteActivity note(renderer, mappedInputManager, "/Notater/2026-10-27 14-20-05.txt");
+      show(note, "t5-notat");
+    }
   }
   {
     // Kari, tapped on the map.
