@@ -1,4 +1,5 @@
 #include "T5SettingsActivity.h"
+#include "apps/beredskap/BeredskapActivity.h"
 #include "apps/news/NewsActivity.h"
 #include "apps/news/NewsPaper.h"
 #include "apps/store/AppStore.h"
@@ -29,19 +30,23 @@ void openT5Setting(const T5SettingsActivity::Row row) {
 
 // Apper on the T5: what is not about the mesh, before the script apps.
 const std::vector<apps::Builtin>& apps::builtins() {
-  static const std::vector<Builtin> list = {{"Bøker", "Biblioteket på minnekortet"},
+  static const std::vector<Builtin> list = {{"Beredskap", "Nødnumre, førstehjelp og egenberedskap"},
+                                            {"Bøker", "Biblioteket på minnekortet"},
                                             {"Nyheter", "NRK, hentes når du åpner den"},
                                             {"Filoverføring", "For waddle mesh check og bøker fra PC-en"}};
   return list;
 }
 
 void apps::openBuiltin(const size_t index) {
+  auto& renderer = activityManager.getRenderer();
+  auto& input = activityManager.getMappedInput();
   if (index == 0) {
-    activityManager.goToLibrary();
+    activityManager.replaceActivity(std::make_unique<BeredskapActivity>(renderer, input));
   } else if (index == 1) {
-    activityManager.replaceActivity(std::make_unique<NewsActivity>(
-        activityManager.getRenderer(), activityManager.getMappedInput(), waddle::news::due()));
+    activityManager.goToLibrary();
   } else if (index == 2) {
+    activityManager.replaceActivity(std::make_unique<NewsActivity>(renderer, input, waddle::news::due()));
+  } else if (index == 3) {
     // Once the unit is set up, Meldinger no longer opens it: this is the way in.
     activityManager.goToFileTransfer();
   }
