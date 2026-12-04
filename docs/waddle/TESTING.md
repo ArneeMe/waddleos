@@ -64,6 +64,8 @@ Radio and GPS (look in the log):
       shows with "km igjen" going down as you walk it.
 - [ ] A walk "På tur": /Turer has a GPX of it (open it in Tur), and the line
       shows on Kart while walking.
+- [ ] Hjem → Tur → "Start tur": distance, time and climb grow while walking;
+      "Stopp tur" puts it under "Tidligere turer"; a tap shows it on Kart.
 
 Setup and messages (two units, or one unit and the gateway):
 - [ ] Meldinger on a new unit says "ikke satt opp"; tapping it opens File Transfer.

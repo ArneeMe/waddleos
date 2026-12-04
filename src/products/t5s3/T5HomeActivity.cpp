@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "apps/map/MapActivity.h"
+#include "apps/map/TripActivity.h"
 #include "apps/messages/MeshUi.h"
 #include "apps/messages/MessagesActivity.h"
 #include "apps/notes/NotesActivity.h"
@@ -29,7 +30,7 @@ constexpr int SIDE = 20;
 constexpr const char* WEEKDAYS[] = {"søndag", "mandag", "tirsdag", "onsdag", "torsdag", "fredag", "lørdag"};
 constexpr const char* MONTHS[] = {"januar", "februar", "mars",     "april",   "mai",      "juni",
                                   "juli",   "august",  "september", "oktober", "november", "desember"};
-constexpr const char* APP_LABELS[] = {"Meldinger", "Kart", "Notater", "Apper", "Innstillinger", "SOS"};
+constexpr const char* APP_LABELS[] = {"Meldinger", "Kart", "Tur", "Notater", "Apper", "Innstillinger"};
 
 mesh::Node& node() { return mesh::Node::get(); }
 
@@ -91,6 +92,9 @@ void T5HomeActivity::activate(const int target) {
       break;
     case T_MAP:
       activityManager.replaceActivity(std::make_unique<MapActivity>(renderer, mappedInput));
+      break;
+    case T_TRIP:
+      activityManager.replaceActivity(std::make_unique<TripActivity>(renderer, mappedInput));
       break;
     case T_NOTES:
       activityManager.replaceActivity(std::make_unique<NotesActivity>(renderer, mappedInput));
@@ -241,6 +245,17 @@ void T5HomeActivity::render(RenderLock&&) {
   const int bw = (width - 2 * SIDE - 2 * 14) / 3;
   const int bh = 100;
   const int gridY = std::max(y + 24, renderer.getScreenHeight() - 2 * (bh + 14) - 120);
+  // An SOS going on: a wide button above the others, to stop it.
+  if (available(T_SOS)) {
+    Box& b = boxes[T_SOS];
+    b = {SIDE, gridY - 84, width - 2 * SIDE, 70};
+    renderer.fillRoundedRect(b.x, b.y, b.w, b.h, 14, Color::Black);
+    if (focus == T_SOS) renderer.drawRoundedRect(b.x + 6, b.y + 6, b.w - 12, b.h - 12, 2, 10, false);
+    const int lw = renderer.getTextWidth(UI_12_FONT_ID, "SOS", EpdFontFamily::BOLD);
+    renderer.drawText(UI_12_FONT_ID, b.x + (b.w - lw) / 2, b.y + 20, "SOS", false, EpdFontFamily::BOLD);
+  } else {
+    boxes[T_SOS] = {};
+  }
   for (int i = 0; i < 6; i++) {
     const int target = T_MESSAGES + i;
     Box& b = boxes[target];
@@ -249,13 +264,12 @@ void T5HomeActivity::render(RenderLock&&) {
       continue;
     }
     b = {SIDE + (i % 3) * (bw + 14), gridY + (i / 3) * (bh + 14), bw, bh};
-    const bool filled = target == T_SOS || focus == target;
+    const bool filled = focus == target;
     if (filled) {
       renderer.fillRoundedRect(b.x, b.y, b.w, b.h, 14, Color::Black);
     } else {
       renderer.drawRoundedRect(b.x, b.y, b.w, b.h, 3, 14, true);
     }
-    if (target == T_SOS && focus == target) renderer.drawRoundedRect(b.x + 6, b.y + 6, b.w - 12, b.h - 12, 2, 10, false);
     const int lw = renderer.getTextWidth(UI_12_FONT_ID, APP_LABELS[i], EpdFontFamily::BOLD);
     renderer.drawText(UI_12_FONT_ID, b.x + (b.w - lw) / 2, b.y + 36, APP_LABELS[i], !filled, EpdFontFamily::BOLD);
   }

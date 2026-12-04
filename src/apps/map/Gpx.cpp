@@ -47,13 +47,46 @@ std::vector<std::string> gpxIn(const char* dir) {
   return out;
 }
 
+// "2026-10-27T13:32:05Z" -> unix seconds, or 0.
+uint32_t isoTime(const std::string& text) {
+  int y = 0, mo = 0, d = 0, h = 0, mi = 0, se = 0;
+  if (sscanf(text.c_str(), "%d-%d-%dT%d:%d:%d", &y, &mo, &d, &h, &mi, &se) < 5) return 0;
+  y -= mo <= 2;
+  const int era = (y >= 0 ? y : y - 399) / 400;
+  const int yoe = y - era * 400;
+  const int doy = (153 * (mo + (mo > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+  const int doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+  const long days = long(era) * 146097 + doe - 719468;
+  return uint32_t(days * 86400 + h * 3600 + mi * 60 + se);
+}
+
+// Metres up, counting only rises of more than 3 m (GPS height wanders).
+struct Climb {
+  bool started = false;
+  float base = 0;
+  int up = 0;
+  void add(const float ele) {
+    if (!started) {
+      started = true;
+      base = ele;
+    } else if (ele - base > 3) {
+      up += int(ele - base);
+      base = ele;
+    } else if (ele < base) {
+      base = ele;
+    }
+  }
+};
+
 // The trip being recorded.
 std::string tripPath;
 std::vector<Point> trip;
+Summary tripSummary;
+Climb tripClimb;
 unsigned long tripAtMs = 0;
 uint32_t seenFixMs = 0;
 
-bool appendPoint(const Point& p, const uint32_t when) {
+bool appendPoint(const Point& p, const uint32_t when, const int ele) {
   HalFile f = Storage.open(tripPath.c_str(), O_RDWR);
   if (!f) return false;
   const size_t tail = strlen(TAIL);
@@ -62,10 +95,11 @@ bool appendPoint(const Point& p, const uint32_t when) {
   const time_t t = when;
   struct tm utc {};
   gmtime_r(&t, &utc);
-  char line[128];
+  char line[160];
   const int n = snprintf(line, sizeof(line),
-                         "<trkpt lat=\"%.6f\" lon=\"%.6f\"><time>%04d-%02d-%02dT%02d:%02d:%02dZ</time></trkpt>\n",
-                         p.lat, p.lon, utc.tm_year + 1900, utc.tm_mon + 1, utc.tm_mday, utc.tm_hour, utc.tm_min,
+                         "<trkpt lat=\"%.6f\" lon=\"%.6f\"><ele>%d</ele><time>%04d-%02d-%02dT%02d:%02d:%02dZ</time>"
+                         "</trkpt>\n",
+                         p.lat, p.lon, ele, utc.tm_year + 1900, utc.tm_mon + 1, utc.tm_mday, utc.tm_hour, utc.tm_min,
                          utc.tm_sec);
   f.write(line, size_t(n));
   f.write(TAIL, tail);
@@ -88,14 +122,21 @@ bool startTrip(const uint32_t when) {
   tripPath = path;
   trip.clear();
   trip.reserve(512);
+  tripSummary = Summary{};
+  tripSummary.first = when;
+  tripClimb = Climb{};
   LOG_INF("TUR", "Recording %s", path);
   return true;
 }
 
 }  // namespace
 
-bool read(const std::string& path, std::vector<Point>& out) {
+bool read(const std::string& path, std::vector<Point>& out, Summary* summary) {
   out.clear();
+  if (summary) *summary = Summary{};
+  Climb climb;
+  enum { NONE, TIME, ELE } capture = NONE;
+  std::string text;
   HalFile f = Storage.open(path.c_str(), O_RDONLY);
   if (!f) return false;
   std::unique_ptr<char[]> buf(new (std::nothrow) char[1024]);
@@ -109,10 +150,25 @@ bool read(const std::string& path, std::vector<Point>& out) {
     for (int i = 0; i < n; i++) {
       const char c = buf[i];
       if (c == '<') {
+        // The end of a <time> or <ele> value.
+        if (capture == TIME && summary) {
+          const uint32_t t = isoTime(text);
+          if (t && !summary->first) summary->first = t;
+          if (t) summary->last = t;
+        } else if (capture == ELE && summary) {
+          climb.add(strtof(text.c_str(), nullptr));
+        }
+        capture = NONE;
         inTag = true;
         tag.assign(1, c);
+      } else if (!inTag && capture != NONE) {
+        if (text.size() < 32) text += c;
       } else if (inTag && c == '>') {
         inTag = false;
+        if (tag == "<time" || tag == "<ele") {
+          capture = tag == "<time" ? TIME : ELE;
+          text.clear();
+        }
         // Track and route points; waypoints are not part of the line.
         if (tag.compare(0, 6, "<trkpt") == 0 || tag.compare(0, 6, "<rtept") == 0) {
           Point p{};
@@ -127,6 +183,10 @@ bool read(const std::string& path, std::vector<Point>& out) {
     }
   }
   f.close();
+  if (summary) {
+    summary->metres = length(out);
+    summary->climb = climb.up;
+  }
   return !out.empty();
 }
 
@@ -199,11 +259,22 @@ void recordLoop() {
   const Point p{float(fix.latE7 / 1e7), float(fix.lonE7 / 1e7)};
   if (!trip.empty() && (millis() - tripAtMs < TRIP_EVERY_MS || metres(trip.back(), p) < TRIP_STEP_M)) return;
   if (tripPath.empty() && !startTrip(fix.time)) return;
-  if (!appendPoint(p, fix.time)) return;
+  if (!appendPoint(p, fix.time, fix.altitude)) return;
+  if (!trip.empty()) tripSummary.metres += metres(trip.back(), p);
   if (trip.size() < MAX_POINTS) trip.push_back(p);
+  tripSummary.last = fix.time;
+  tripClimb.add(fix.altitude);
+  tripSummary.climb = tripClimb.up;
   tripAtMs = millis();
 }
 
+bool tripNow(Summary& out) {
+  if (tripPath.empty()) return false;
+  out = tripSummary;
+  return true;
+}
+
 const std::vector<Point>& tripPoints() { return trip; }
+const std::string& tripFile() { return tripPath; }
 
 }  // namespace gpx

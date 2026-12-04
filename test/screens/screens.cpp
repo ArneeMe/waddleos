@@ -32,6 +32,7 @@
 #include "apps/map/MapTiles.h"
 #include "apps/map/Gpx.h"
 #include "apps/map/RoutesActivity.h"
+#include "apps/map/TripActivity.h"
 #include "Stubs.h"
 #include "apps/map/MapActivity.h"
 #include "apps/store/AppActivity.h"
@@ -778,6 +779,36 @@ int main(int argc, char** argv) {
       show(routes, "t5-ruter");
     }
     gpx::setActiveRoute("");
+  }
+  {
+    // Tur: a trip going on (a walk north, 30 m a minute), and an earlier one.
+    {
+      std::ofstream gpx(sim::rootDir + "/Turer/2026-10-24 11-15.gpx");
+      gpx << "<gpx><trk><trkseg>\n";
+      for (int i = 0; i <= 90; i++) {
+        char t[32];
+        snprintf(t, sizeof(t), "2026-10-24T09:%02d:%02dZ", 15 + i * 80 / 60 % 45, i * 80 % 60);
+        gpx << "<trkpt lat=\"" << HOME_LAT + i * 0.0006 << "\" lon=\"" << HOME_LON + i * 0.0002 << "\"><ele>"
+            << 200 + i * 3 << "</ele><time>2026-10-24T" << (9 + (15 + i * 80 / 60) / 60) << ":"
+            << (15 + i * 80 / 60) % 60 / 10 << (15 + i * 80 / 60) % 10 << ":00Z</time></trkpt>\n";
+        (void)t;
+      }
+      gpx << "</trkseg></trk></gpx>\n";
+    }
+    const auto fixBefore = sim::fix;
+    const uint32_t msBefore = sim::nowMs;
+    sim::fix.time = NOW - 47 * MIN;
+    for (int i = 0; i < 48; i++) {
+      sim::fix.latE7 += 3000;  // about 33 m
+      sim::fix.altitude = int16_t(310 + i * 2);
+      sim::fix.time += 60;
+      sim::nowMs += 60000;
+      gpx::recordLoop();
+    }
+    TripActivity trip(renderer, mappedInputManager);
+    show(trip, "t5-tur");
+    sim::fix = fixBefore;
+    sim::nowMs = msBefore;
   }
   {
     // Kari, tapped on the map.
