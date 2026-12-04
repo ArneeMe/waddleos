@@ -45,6 +45,9 @@ jobs:
           cd server && python3 -m unittest discover -s tests
       - name: Mesh simulation
         run: bash test/sim/run.sh
+      # The Kiwix ZIM reader against a ZIM file made with libzim (Wikipedia offline).
+      - name: Wikipedia
+        run: bash test/wiki/run.sh
       # The T5 mesh unit's screens drawn by the real firmware code, as PNGs to look at.
       - name: Screens
         run: bash test/screens/run.sh

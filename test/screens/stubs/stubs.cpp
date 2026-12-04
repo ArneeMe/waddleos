@@ -178,6 +178,7 @@ void openT5Setting(T5SettingsActivity::Row) {}
 #include "apps/store/AppStore.h"
 const std::vector<apps::Builtin>& apps::builtins() {
   static const std::vector<Builtin> list = {{"Beredskap", "Nødnumre, førstehjelp og egenberedskap"},
+                                            {"Wikipedia", "Fra minnekortet, uten nett"},
                                             {"Bøker", "Biblioteket på minnekortet"},
                                             {"Nyheter", "NRK, hentes når du åpner den"},
                                             {"Filoverføring", "For waddle mesh check og bøker fra PC-en"}};

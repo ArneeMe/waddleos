@@ -31,6 +31,7 @@
 #include "core/components/UITheme.h"
 #include "apps/map/MapTiles.h"
 #include "apps/beredskap/BeredskapActivity.h"
+#include "apps/wiki/WikiActivity.h"
 #include "apps/map/Gpx.h"
 #include "apps/map/RoutesActivity.h"
 #include "apps/map/TripActivity.h"
@@ -832,6 +833,32 @@ int main(int argc, char** argv) {
         sim::tap(100, m.topPadding + m.headerHeight + 10 + 64 + 30);  // the second chapter
         screen.loop();
       });
+    }
+  }
+  {
+    // Wikipedia: without a file, then with the test ZIM (test/wiki/run.sh makes it) searched and opened.
+    {
+      WikiActivity wiki(renderer, mappedInputManager);
+      show(wiki, "t5-wikipedia-tom");
+    }
+    if (std::filesystem::exists("build/wiki/test.zim")) {
+      std::filesystem::create_directories(sim::rootDir + "/Wiki");
+      std::filesystem::copy_file("build/wiki/test.zim", sim::rootDir + "/Wiki/wikipedia_nb_all_nopic_2026-11.zim",
+                                 std::filesystem::copy_options::overwrite_existing);
+      {
+        WikiActivity wiki(renderer, mappedInputManager);
+        show(wiki, "t5-wikipedia", [](Activity& screen) {
+          screen.render(RenderLock());
+          static_cast<WikiActivity&>(screen).searchForPreview("o");
+        });
+      }
+      {
+        WikiActivity wiki(renderer, mappedInputManager);
+        show(wiki, "t5-wikipedia-oslo", [](Activity& screen) {
+          screen.render(RenderLock());
+          static_cast<WikiActivity&>(screen).openForPreview("Oslo");
+        });
+      }
     }
   }
   {

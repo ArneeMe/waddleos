@@ -281,3 +281,5 @@ Setup code needs a tap on the T5 (security):
 
 Beredskap (both devices):
 - [ ] Apper → Beredskap opens without an SD card; chapters page with taps and buttons.
+- [ ] wikipedia_nb_all_nopic_*.zim from Kiwix in /Wiki: Apper → Wikipedia finds
+      "oslo" and opens Oslo in pages; note how long a search and an article take.
