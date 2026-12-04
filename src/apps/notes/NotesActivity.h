@@ -5,8 +5,9 @@
 
 #include "core/activities/Activity.h"
 
-// Notater: short personal notes in /Notater on the SD card, one text file each.
-// Tap a note to change it; empty it to delete it.
+// Notater: personal notes in /Notater on the SD card, one text file each. The
+// first line is the title and the rest the text, so older one-line notes still
+// read as a title. "+ Nytt notat" asks for the title, then the text.
 class NotesActivity final : public Activity {
  public:
   NotesActivity(GfxRenderer& renderer, MappedInputManager& mappedInput);
@@ -26,5 +27,30 @@ class NotesActivity final : public Activity {
   int focus = 0;  // 0 = "Nytt notat", 1.. = notes
 
   void reload();
-  void edit(int index);  // -1 = new
+  void create();
+  void open(int index);
+};
+
+// One note: its title, when it was made, and the whole text. Buttons change
+// the title or the text, or delete it (tap twice).
+class NoteActivity final : public Activity {
+ public:
+  // editText: open the keyboard for the text at once (a new note).
+  NoteActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string path, bool editText = false);
+  void onEnter() override;
+  void loop() override;
+  void render(RenderLock&&) override;
+
+ private:
+  enum Button { TITLE, TEXT, DELETE, BUTTONS };
+  std::string path;
+  std::string title, text;
+  bool editTextFirst;
+  bool confirmDelete = false;
+  int buttonY = 0;
+  int focus = TEXT;
+
+  void load();
+  void save();
+  void press(int button);
 };

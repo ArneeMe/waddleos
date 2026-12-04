@@ -52,6 +52,8 @@ Radio and GPS (look in the log):
 - [ ] `RADIO Listening on 869.525 MHz` (not `SX1262 start failed`).
 - [ ] `GPS GPS talks at ... baud` with Modus "På tur". **Write down the baud and
       the GPS lines with TXT in them**: that answers which GPS this unit has.
+- [ ] Innstillinger → Klokke og tidssone → "Hent tiden nå": the right time and date.
+- [ ] A unit with a wrong clock, outside on "På tur": the clock is right after the GPS fix.
 - [ ] Outside on "På tur": Kart shows your ring in the middle within a few minutes.
 - [ ] Kart → "Last ned" on Wi-Fi: the count rises, the map shows after, and it
       still shows with Wi-Fi off. Note how long one area took and how the grey
