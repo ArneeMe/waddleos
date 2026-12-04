@@ -1043,7 +1043,15 @@ def server_update(args):
             "sudo bash \"$d/server/install.sh\" >/dev/null; rm -rf \"$d\"")
     say(f"  {G}✓{N} Installed")
     time.sleep(3)
-    status = json.loads(ssh(pi, "curl -sk https://localhost:8443/api/status"))
+    answer = ssh(pi, "curl -sk https://localhost:8443/api/status || true")
+    if not answer.strip():
+        # A new Pi: the server stops until setup has given it a network.
+        if not load(ADMIN):
+            say(f"  {G}✓{N} Waiting for a network: run {B}waddle mesh setup{N} next")
+            say()
+            return 0
+        raise RuntimeError("the server does not answer: see journalctl -u waddlemesh on the Pi")
+    status = json.loads(answer)
     gw = status.get("gateway") or {}
     gw_text = f"answering, version {gw.get('version')}" if gw.get("answering") else "not answering"
     say(f"  {G}✓{N} Running · gateway {gw_text} · {len(status.get('units', []))} units")
