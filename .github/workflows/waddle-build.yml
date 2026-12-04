@@ -60,7 +60,8 @@ jobs:
         run: bash test/phone/build.sh
 
   # The phone app (phone/): the T5's mesh code through the Android NDK, and the
-  # screens in Kotlin. Published as waddle-mobil.apk next to the firmware.
+  # screens in Kotlin. Published as waddle-mobil.apk next to the firmware, with
+  # waddle-mobil.json ({"versjon": N}) for Butikk in ArneeMe/apps.
   android:
     runs-on: ubuntu-latest
     name: build (android)
@@ -102,6 +103,8 @@ jobs:
           export WADDLE_VERSION_NAME="1.${count}${PR:+ (PR $PR)}"
           ./gradlew --no-daemon assembleDebug 2>&1 | tee build.log
           cp app/build/outputs/apk/debug/app-debug.apk ../waddle-mobil.apk
+          # Its version, for Butikk in ArneeMe/apps (installed updates compare it).
+          echo "{\"versjon\": $count}" > ../waddle-mobil.json
       - name: Report build errors
         if: failure()
         run: |
@@ -111,7 +114,9 @@ jobs:
       - uses: actions/upload-artifact@v6
         with:
           name: firmware-android
-          path: waddle-mobil.apk
+          path: |
+            waddle-mobil.apk
+            waddle-mobil.json
           retention-days: 14
 
   build:
@@ -267,7 +272,7 @@ jobs:
           set -euo pipefail
           shopt -s nullglob
           bins=(out/*.bin)
-          apks=(out/*.apk)
+          apks=(out/*.apk out/waddle-mobil*.json)
           if [ ${#bins[@]} -eq 0 ]; then echo "Nothing built."; exit 1; fi
           if [ "$TAG" = waddle-latest ]; then
             title="WaddleOS latest"

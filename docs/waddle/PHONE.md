@@ -258,7 +258,9 @@ wrote them.
    (R8).
 3. The Pi and the tool: R6, R5's upload. Done: `waddle mesh approve` giving a
    returning member their old number (R8).
-4. The app (`phone/`, built: `waddle-mobil.apk` in each release): pairing (R1),
+4. The app (`phone/`, built: `waddle-mobil.apk` in each release, with
+   `waddle-mobil.json` holding its version; Butikk in ArneeMe/apps installs and
+   updates it from `waddle-latest`): pairing (R1),
    conversations, writing, sync on open, on send and every 5 minutes while
    open, R10 (read on one device is read on the other), and R5 (the T5 hands
    the Pi what it heard on a trip). Still to do: new
