@@ -10,7 +10,7 @@
 
 // Kart: a map of where the others are, from the last positions they shared.
 // The map pieces (MapTiles) are on the SD card once "Last ned" has fetched the
-// area around the centre; without them the dots still show on a blank map with
+// area around a place by name ("Oslo") or around the centre; without them the dots still show on a blank map with
 // a scale. A tap on the map moves the centre there; a tap on a dot opens that
 // person. The button at the bottom turns off-grid mode (position sharing) on
 // and off.
@@ -49,6 +49,7 @@ class MapActivity final : public Activity {
 
   void fitAll();
   void press(Control c);
+  void startDownload();
   void downloadNext();
   void stopDownload(const std::string& why);
 };

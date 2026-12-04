@@ -58,6 +58,8 @@ Radio and GPS (look in the log):
 - [ ] Kart → "Last ned" on Wi-Fi: the count rises, the map shows after, and it
       still shows with Wi-Fi off. Note how long one area took and how the grey
       map looks dithered.
+- [ ] Kart → "Last ned" → "Oslo": the map moves to Oslo and downloads; opening
+      Kart again without a GPS fix shows Oslo.
 
 Setup and messages (two units, or one unit and the gateway):
 - [ ] Meldinger on a new unit says "ikke satt opp"; tapping it opens File Transfer.

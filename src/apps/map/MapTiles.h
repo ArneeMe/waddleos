@@ -41,4 +41,13 @@ bool draw(GfxRenderer& renderer, const Tile& t, int x, int y);
 // zoom 13 to 15, 15 km at 8 to 12.
 std::vector<Tile> missingAround(double lat, double lon);
 
+// A place by name from Kartverket's place names ("Oslo", "Kikut"), over the
+// saved Wi-Fi. False with err set when nothing was found.
+bool findPlace(const std::string& query, double& lat, double& lon, std::string& name, std::string& err);
+
+// The map's last centre, kept on the card (/Kart/midten.txt), for when there is
+// no position: the area last downloaded.
+void saveCenter(double lat, double lon, int zoom);
+bool loadCenter(double& lat, double& lon, int& zoom);
+
 }  // namespace maptiles

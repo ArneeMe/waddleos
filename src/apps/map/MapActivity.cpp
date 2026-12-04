@@ -15,6 +15,7 @@
 #include "apps/store/AppNet.h"
 #include "core/WaddleSettings.h"
 #include "core/MappedInputManager.h"
+#include "core/activities/util/KeyboardEntryActivity.h"
 #include "core/fontIds.h"
 #include "services/mesh/MeshGps.h"
 #include "services/mesh/MeshNode.h"
@@ -88,6 +89,11 @@ void MapActivity::onEnter() {
     haveCenter = true;
   } else {
     fitAll();
+    // Nobody has a position: where the map was last downloaded.
+    if (!haveCenter && maptiles::loadCenter(centerLat, centerLon, zoom)) {
+      haveCenter = true;
+      followMe = false;
+    }
   }
   requestUpdate();
 }
@@ -148,22 +154,48 @@ void MapActivity::press(const Control c) {
     case ALL:
       fitAll();
       break;
-    case DOWNLOAD:
-      if (!haveCenter) {
-        note = "Ingen posisjon å laste ned kart rundt";
-        break;
-      }
-      queue = maptiles::missingAround(centerLat, centerLon);
-      if (queue.empty()) {
-        note = "Kartet rundt midten er alt lagret";
-        break;
-      }
-      downloading = true;
-      done = 0;
-      failures = 0;
-      break;
+    case DOWNLOAD: {
+      // A place to download around ("Oslo"), or empty for around the middle.
+      auto keyboard = std::make_unique<KeyboardEntryActivity>(
+          renderer, mappedInput, haveCenter ? "Sted (tomt: rundt midten)" : "Hvilket sted?", "", 60, InputType::Text);
+      startActivityForResult(std::move(keyboard), [this](const ActivityResult& result) {
+        if (result.isCancelled) return;
+        const std::string place = std::get<KeyboardResult>(result.data).text;
+        if (!place.empty()) {
+          std::string name, err;
+          double la = 0, lo = 0;
+          if (!maptiles::findPlace(place, la, lo, name, err)) {
+            note = "Fant ikke stedet: " + err;
+            requestUpdate();
+            return;
+          }
+          centerLat = la;
+          centerLon = lo;
+          haveCenter = true;
+          followMe = false;
+          zoom = 12;
+        } else if (!haveCenter) {
+          return;
+        }
+        startDownload();
+      });
+      return;
+    }
     default:
       break;
+  }
+  requestUpdate();
+}
+
+void MapActivity::startDownload() {
+  maptiles::saveCenter(centerLat, centerLon, zoom);
+  queue = maptiles::missingAround(centerLat, centerLon);
+  if (queue.empty()) {
+    note = "Kartet her er alt lagret";
+  } else {
+    downloading = true;
+    done = 0;
+    failures = 0;
   }
   requestUpdate();
 }
