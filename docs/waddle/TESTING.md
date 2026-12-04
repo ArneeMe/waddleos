@@ -283,3 +283,6 @@ Beredskap (both devices):
 - [ ] Apper → Beredskap opens without an SD card; chapters page with taps and buttons.
 - [ ] wikipedia_nb_all_nopic_*.zim from Kiwix in /Wiki: Apper → Wikipedia finds
       "oslo" and opens Oslo in pages; note how long a search and an article take.
+- [ ] Wikipedia → Oppdater on Wi-Fi: finds Kiwix's newest Norwegian file; "Last ned"
+      counts up, "Stopp" and a restart carry on where it was; when whole it
+      replaces the old file. Note the speed (MB per minute).

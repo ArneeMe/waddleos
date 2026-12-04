@@ -9,7 +9,8 @@
 
 // Wikipedia (and any other Kiwix file): the .zim files in /Wiki on the SD card,
 // read directly (Zim.h). "Søk" finds titles; an article reads in pages like a
-// book chapter. Without a file it says where to get one.
+// book chapter. "Oppdater" fetches the newest Norwegian Wikipedia from Kiwix
+// over Wi-Fi (WikiUpdate.h), in pieces, when Arne asks.
 class WikiActivity final : public Activity {
  public:
   WikiActivity(GfxRenderer& renderer, MappedInputManager& mappedInput);
@@ -17,6 +18,7 @@ class WikiActivity final : public Activity {
   void onExit() override;
   void loop() override;
   void render(RenderLock&&) override;
+  bool preventAutoSleep() override { return downloading; }
 
   // For the screen previews (test/screens): what the keyboard would do.
   void searchForPreview(const std::string& text) { runSearch(text); }
@@ -26,7 +28,7 @@ class WikiActivity final : public Activity {
   }
 
  private:
-  enum class View { Files, Search, Article };
+  enum class View { Files, Search, Article, Update };
   struct Line {
     std::string text;
     int indent = 0;
@@ -47,6 +49,12 @@ class WikiActivity final : public Activity {
   int perPage = 1;
   int top = 0;
   int searchY = 0, listY = 0;
+  int updateY = 0, buttonY = 0;
+
+  // Oppdater: the newest edition at Kiwix and how far its download has come.
+  std::string latest;
+  size_t held = 0, total = 0;
+  bool downloading = false;
 
   bool openFile(const std::string& name);
   void ask();
@@ -54,4 +62,7 @@ class WikiActivity final : public Activity {
   void openArticle(const zim::Entry& e);
   void layout(const std::string& text);
   int pages() const;
+  void checkForUpdate();
+  void downloadStep();
+  void stopDownload(const std::string& why);
 };

@@ -13,6 +13,8 @@ namespace {
 constexpr unsigned long WIFI_TIMEOUT_MS = 15000;
 bool turnedOn = false;
 
+}  // namespace
+
 bool online(std::string& err) {
   if (WiFi.status() == WL_CONNECTED) return true;
   if (!waddle::wifi::joinSaved()) {
@@ -30,6 +32,8 @@ bool online(std::string& err) {
   }
   return true;
 }
+
+namespace {
 
 bool enoughHeap(std::string& err) {
   if (ESP.getFreeHeap() >= HttpDownloader::MIN_TLS_FREE_HEAP && ESP.getMaxAllocHeap() >= HttpDownloader::MIN_TLS_MAX_ALLOC) {

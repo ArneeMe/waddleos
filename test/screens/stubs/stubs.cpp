@@ -209,6 +209,10 @@ bool apps::net::download(const std::string&, const std::string&, std::string& er
   err = "ikke i simulatoren";
   return false;
 }
+bool apps::net::online(std::string& err) {
+  err = "ikke i simulatoren";
+  return false;
+}
 void apps::net::off() {}
 
 // Kart: a stand-in for the PNG decoder. The real tiles cannot be fetched here,
@@ -239,3 +243,16 @@ bool PngToFramebufferConverter::getDimensionsStatic(const std::string&, ImageDim
   return true;
 }
 bool PngToFramebufferConverter::supportsFormat(const std::string&) { return true; }
+
+// Wikipedia → Oppdater: Kiwix cannot be reached here.
+#include "apps/wiki/WikiUpdate.h"
+bool wiki::latestName(std::string&, std::string& err) {
+  err = "ikke i simulatoren";
+  return false;
+}
+std::string wiki::edition(const std::string& name) { return name.size() >= 30 ? name.substr(wiki::PREFIX_LENGTH, 7) : ""; }
+bool wiki::downloadPiece(const std::string&, size_t&, size_t&, bool&, std::string& err) {
+  err = "ikke i simulatoren";
+  return false;
+}
+size_t wiki::partSize(const std::string&) { return 0; }
