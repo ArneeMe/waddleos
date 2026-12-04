@@ -113,6 +113,16 @@ class HttpDownloader {
                                       const std::vector<Header>& headers = {}, bool downgradeRedirectsToHttp = false);
 
   /**
+   * Fetch up to maxBytes more of url onto the end of path, for files too big
+   * to fetch in one go (a Wikipedia file of several GB): each call continues
+   * where the file ends, with a Range request. held is the size of path after,
+   * total the whole file's size (0 when the server did not say), and done is
+   * true when all of it is there.
+   */
+  static DownloadError appendToFile(const std::string& url, const std::string& path, size_t maxBytes, size_t& held,
+                                    size_t& total, bool& done);
+
+  /**
    * POST a body (e.g. an LCP license to the fulfillment service) and stream
    * the response to the SD card, staged through "<dest>.part" like
    * downloadToFile. Single attempt, no redirects or Range resume: the

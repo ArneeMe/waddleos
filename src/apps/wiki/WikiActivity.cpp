@@ -8,6 +8,8 @@
 #include <algorithm>
 
 #include "HtmlText.h"
+#include "WikiUpdate.h"
+#include "apps/store/AppNet.h"
 #include "core/MappedInputManager.h"
 #include "core/activities/util/KeyboardEntryActivity.h"
 #include "core/components/UITheme.h"
@@ -22,6 +24,19 @@ constexpr int FOOTER = 60;
 constexpr int BULLET = 22;
 constexpr size_t MAX_HITS = 40;
 constexpr size_t MAX_ARTICLE = 2 * 1024 * 1024;
+
+// "1,2 GB" or "340 MB".
+std::string size(const size_t bytes) {
+  char text[24];
+  if (bytes >= 1000u * 1000u * 1000u) {
+    snprintf(text, sizeof(text), "%.1f GB", bytes / 1e9);
+  } else {
+    snprintf(text, sizeof(text), "%u MB", unsigned(bytes / 1000000));
+  }
+  std::string out = text;
+  std::replace(out.begin(), out.end(), '.', ',');
+  return out;
+}
 
 std::string thousands(const uint32_t n) {
   std::string s = std::to_string(n);
@@ -51,6 +66,7 @@ void WikiActivity::onEnter() {
 }
 
 void WikiActivity::onExit() {
+  if (downloading) apps::net::off();
   archive.reset();
   Activity::onExit();
 }
@@ -135,6 +151,48 @@ void WikiActivity::layout(const std::string& text) {
   }
 }
 
+void WikiActivity::checkForUpdate() {
+  view = View::Update;
+  latest.clear();
+  status = "Ser etter ny utgave hos Kiwix …";
+  requestUpdateAndWait();
+  std::string err;
+  if (!wiki::latestName(latest, err)) {
+    status = "Fikk ikke sjekket: " + err;
+    apps::net::off();
+  } else {
+    held = wiki::partSize(latest);
+    const bool have = std::find(files.begin(), files.end(), latest) != files.end();
+    status = have ? "Du har nyeste utgave (" + wiki::edition(latest) + ")" : "";
+    if (have) apps::net::off();
+  }
+  requestUpdate();
+}
+
+void WikiActivity::downloadStep() {
+  bool done = false;
+  std::string err;
+  if (!wiki::downloadPiece(latest, held, total, done, err)) {
+    stopDownload("Stoppet: " + err + ". Den fortsetter der den slapp.");
+    return;
+  }
+  if (done) {
+    downloading = false;
+    apps::net::off();
+    onEnter();  // the new file, in place of the old
+    status = "Oppdatert til " + wiki::edition(latest);
+    return;
+  }
+  requestUpdate();
+}
+
+void WikiActivity::stopDownload(const std::string& why) {
+  downloading = false;
+  apps::net::off();
+  status = why;
+  requestUpdate();
+}
+
 int WikiActivity::pages() const {
   const int count = view == View::Article ? static_cast<int>(lines.size()) : static_cast<int>(hits.size());
   return std::max(1, (count + perPage - 1) / perPage);
@@ -143,6 +201,14 @@ int WikiActivity::pages() const {
 void WikiActivity::loop() {
   using Button = MappedInputManager::Button;
   if (mappedInput.wasReleased(Button::Back) || mappedInput.wasHomeGesture()) {
+    if (view == View::Update) {
+      if (downloading) stopDownload("");
+      apps::net::off();
+      status.clear();
+      view = archive ? View::Search : View::Files;
+      requestUpdate();
+      return;
+    }
     if (view == View::Article) {
       view = View::Search;
       page = focus / std::max(1, perPage);
@@ -167,9 +233,30 @@ void WikiActivity::loop() {
   const int width = renderer.getScreenWidth();
   const int height = renderer.getScreenHeight();
 
+  if (view == View::Update) {
+    if (downloading) {
+      if (tapped || ok) {
+        stopDownload("Stoppet. Den fortsetter der den slapp neste gang.");
+      } else {
+        downloadStep();
+      }
+      return;
+    }
+    // "Last ned" or "Fortsett", when there is something newer.
+    const bool offer = !latest.empty() && std::find(files.begin(), files.end(), latest) == files.end();
+    if (offer && (ok || (tapped && y >= buttonY && y < buttonY + 70))) {
+      downloading = true;
+      status.clear();
+      requestUpdate();
+    }
+    return;
+  }
   if (view == View::Files) {
     const int count = static_cast<int>(files.size());
-    if (count == 0) return;
+    if (count == 0) {
+      if (ok || (tapped && y >= buttonY && y < buttonY + 70)) checkForUpdate();
+      return;
+    }
     if (next || prev) {
       focus = (focus + (next ? 1 : count - 1)) % count;
       requestUpdate();
@@ -203,7 +290,9 @@ void WikiActivity::loop() {
       openArticle(hits[focus - 1]);
     }
   } else if (tapped) {
-    if (y >= searchY && y < searchY + SEARCH_H) {
+    if (y >= updateY && y < updateY + 40 && x >= width / 2) {
+      checkForUpdate();
+    } else if (y >= searchY && y < searchY + SEARCH_H) {
       ask();
     } else if (y >= height - FOOTER && pages() > 1) {
       page = std::max(0, std::min(pages() - 1, page + (x >= width / 2 ? 1 : -1)));
@@ -231,9 +320,9 @@ void WikiActivity::render(RenderLock&&) {
   if (view == View::Files) {
     if (files.empty()) {
       const char* help =
-          "Ingen Wikipedia på minnekortet ennå.\n\nLast ned wikipedia_nb_all_nopic fra download.kiwix.org/zim/wikipedia "
+          "Ingen Wikipedia på minnekortet ennå.\n\nLast ned wikipedia_no_all_nopic fra download.kiwix.org/zim/wikipedia "
           "(norsk bokmål uten bilder) og legg filen i mappen Wiki på minnekortet, med en kortleser.\n\nAndre filer fra "
-          "Kiwix virker også.";
+          "Kiwix virker også. Eller last den ned her over Wi-Fi (flere GB, ta det over natten på lading).";
       std::string text = help;
       size_t start = 0;
       while (start <= text.size()) {
@@ -247,6 +336,10 @@ void WikiActivity::render(RenderLock&&) {
         if (end == std::string::npos) break;
         start = end + 1;
       }
+      buttonY = y + 20;
+      renderer.fillRoundedRect(SIDE, buttonY, width - 2 * SIDE, 64, 14, Color::Black);
+      renderer.drawCenteredText(UI_12_FONT_ID, buttonY + 18, "Last ned over Wi-Fi", false, EpdFontFamily::BOLD);
+      if (!status.empty()) renderer.drawText(SMALL_FONT_ID, SIDE, buttonY + 84, status.c_str());
     } else {
       if (!status.empty()) {
         renderer.drawText(SMALL_FONT_ID, SIDE, y, status.c_str());
@@ -262,6 +355,41 @@ void WikiActivity::render(RenderLock&&) {
         renderer.drawLine(SIDE, y, width - SIDE, y);
       }
     }
+    renderer.displayBuffer(HalDisplay::FAST_REFRESH);
+    return;
+  }
+
+  if (view == View::Update) {
+    const auto paragraph = [&](const std::string& text, const bool bold) {
+      for (const auto& l : renderer.wrappedText(UI_12_FONT_ID, text.c_str(), width - 2 * SIDE, 6,
+                                                bold ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR)) {
+        renderer.drawText(UI_12_FONT_ID, SIDE, y, l.c_str(), true, bold ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR);
+        y += renderer.getLineHeight(UI_12_FONT_ID);
+      }
+      y += 16;
+    };
+    if (!fileName.empty()) paragraph("Du har: " + fileName, false);
+    if (!latest.empty()) paragraph("Nyeste hos Kiwix: " + wiki::edition(latest), true);
+    if (downloading || held > 0) {
+      std::string got = "Hentet " + size(held) + (total ? " av " + size(total) : "");
+      paragraph(got, false);
+      if (total) {
+        const int barW = width - 2 * SIDE;
+        renderer.drawRect(SIDE, y, barW, 24, 2, true);
+        renderer.fillRect(SIDE + 4, y + 4, int((barW - 8) * (double(held) / double(total))), 16);
+        y += 44;
+      }
+    }
+    if (downloading) {
+      paragraph("Trykk for å stoppe. Den fortsetter der den slapp neste gang. Hold enheten på lading.", false);
+    } else if (!latest.empty() && std::find(files.begin(), files.end(), latest) == files.end()) {
+      buttonY = y + 10;
+      renderer.fillRoundedRect(SIDE, buttonY, width - 2 * SIDE, 64, 14, Color::Black);
+      renderer.drawCenteredText(UI_12_FONT_ID, buttonY + 18, held > 0 ? "Fortsett nedlastingen" : "Last ned",
+                                false, EpdFontFamily::BOLD);
+      y = buttonY + 90;
+    }
+    if (!status.empty()) paragraph(status, false);
     renderer.displayBuffer(HalDisplay::FAST_REFRESH);
     return;
   }
@@ -285,7 +413,11 @@ void WikiActivity::render(RenderLock&&) {
     y += SEARCH_H;
     const std::string line =
         status.empty() ? fileName + " · " + thousands(archive ? archive->articleCount() : 0) + " titler" : status;
-    renderer.drawText(SMALL_FONT_ID, SIDE, y, renderer.truncatedText(SMALL_FONT_ID, line.c_str(), width - 2 * SIDE).c_str());
+    updateY = y - 6;
+    const int uw = renderer.getTextWidth(SMALL_FONT_ID, "Oppdater", EpdFontFamily::BOLD);
+    renderer.drawText(SMALL_FONT_ID, SIDE, y,
+                      renderer.truncatedText(SMALL_FONT_ID, line.c_str(), width - 3 * SIDE - uw).c_str());
+    renderer.drawText(SMALL_FONT_ID, width - SIDE - uw, y, "Oppdater", true, EpdFontFamily::BOLD);
     y += 40;
     listY = y;
     perPage = std::max(1, (height - listY - FOOTER) / ROW_H);

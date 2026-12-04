@@ -269,6 +269,58 @@ HttpDownloader::DownloadError HttpDownloader::postToFile(const std::string& url,
   return OK;
 }
 
+HttpDownloader::DownloadError HttpDownloader::appendToFile(const std::string& url, const std::string& path,
+                                                           const size_t maxBytes, size_t& held, size_t& total,
+                                                           bool& done) {
+  held = 0;
+  total = 0;
+  done = false;
+  if (Storage.exists(path.c_str())) {
+    HalFile existing = Storage.open(path.c_str(), O_RDONLY);
+    if (existing) held = existing.fileSize();
+  }
+  HalFile file = Storage.open(path.c_str(), O_WRONLY | O_CREAT | O_APPEND);
+  if (!file) return FILE_ERROR;
+  size_t added = 0;
+  bool enough = false;
+  freeink::FetchSink sink;
+  sink.write = [&](const uint8_t* data, const size_t len) {
+    if (file.write(data, len) != len) return false;
+    added += len;
+    if (added >= maxBytes) enough = true;
+    return !enough;
+  };
+  // The server ignored Range and sends from the start: start the file over.
+  sink.rewind = [&] {
+    file.close();
+    file = Storage.open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC);
+    added = 0;
+    return bool(file);
+  };
+  sink.progress = [&](const size_t bytes, const size_t whole) {
+    held = bytes;
+    if (whole) total = whole;
+  };
+  WifiPowerSaveGuard psGuard;
+  freeink::FetchOptions options;
+  options.startOffset = held;
+  const freeink::FetchResult result = freeink::fetchResumable(
+      url, options, [](freeink::SecureHttpClient& http, bool) { applyCommonClientSetup(http); }, sink);
+  file.close();
+  held = result.bytes;
+  if (result.total) total = result.total;
+  g_lastStatus = result.status < 0 ? 0 : result.status;
+  // 416: asked for bytes past the end, so the file was already whole.
+  if (result.status == 416 && total == 0) {
+    done = true;
+    return OK;
+  }
+  if (result.stopped && enough) return OK;  // this call's share is in
+  if (result.status < 200 || result.status >= 300) return HTTP_ERROR;
+  done = result.complete;
+  return result.complete ? OK : HTTP_ERROR;
+}
+
 HttpDownloader::DownloadError HttpDownloader::downloadToFile(const std::string& url, const std::string& destPath,
                                                              ProgressCallback progress, const bool* cancelFlag,
                                                              const std::string& username, const std::string& password,

@@ -14,7 +14,9 @@ bool get(const std::string& url, std::string& body, size_t maxBytes, std::string
          const std::string& agent = "");
 // Saved to path, through a temporary file. False with err set on failure.
 bool download(const std::string& url, const std::string& path, std::string& err);
-// Turns Wi-Fi off again if get() or download() turned it on.
+// Joins the saved Wi-Fi if it is not on. False with err set when it cannot.
+bool online(std::string& err);
+// Turns Wi-Fi off again if get(), download() or online() turned it on.
 void off();
 
 }  // namespace apps::net
