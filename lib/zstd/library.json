@@ -1,0 +1,16 @@
+{
+  "name": "zstd",
+  "version": "1.5.6",
+  "description": "Zstandard decompression only (single-file zstddeclib.c), for Kiwix ZIM files",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/facebook/zstd.git"
+  },
+  "frameworks": "*",
+  "platforms": "*",
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src",
+    "flags": ["-DZSTD_DISABLE_ASM=1", "-DZSTD_NO_TRACE=1"]
+  }
+}

@@ -86,6 +86,7 @@ src/apps/               one folder per app
   news/                 Nyheter (NRK paper)
   bluesound/            Bluesound remote (reader only)
   messages/ map/ sos/ notes/   the mesh unit's apps: Meldinger, Kart, SOS, Notater
+  beredskap/ wiki/             Beredskap (built-in handbook), Wikipedia (Kiwix .zim in /Wiki)
 src/services/mesh/      the mesh unit's radio, GPS, keys, message store and node
 src/products/x4pro/     the e-reader: Product.cpp, Hjem, weather icons, logo
 src/products/t5s3/      the mesh unit: Product.cpp (light sleep, SOS button), Hjem

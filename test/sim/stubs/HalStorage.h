@@ -44,6 +44,7 @@ class HalFile {
     return size_t(size);
   }
   bool seek(size_t pos) { return f_ && std::fseek(f_, long(pos), SEEK_SET) == 0; }
+  bool seek64(uint64_t pos) { return f_ && fseeko(f_, off_t(pos), SEEK_SET) == 0; }
   bool seekCur(int64_t offset) { return f_ && std::fseek(f_, long(offset), SEEK_CUR) == 0; }
   bool truncate(uint64_t length) {
     return f_ && std::fflush(f_) == 0 && ftruncate(fileno(f_), off_t(length)) == 0;
