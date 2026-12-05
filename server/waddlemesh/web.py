@@ -158,6 +158,9 @@ class Handler(BaseHTTPRequestHandler):
         status["gateway"] = self.server.gateway_status()
         if self.path == "/api/status":
             return self._send(200, json.dumps(status).encode(), "application/json")
+        if self.path == "/debug":
+            return self._send(200, debug_page(self.server.radio_info(), self.server.mesh).encode(),
+                              "text/html; charset=utf-8")
         if self.path != "/":
             return self._send(404, b"")
         self._send(200, status_page(status).encode(), "text/html; charset=utf-8")
@@ -314,18 +317,62 @@ def status_page(status, now=None):
 %s<section class="card"><div class="top"><span class="name">Server</span></div><dl>%s</dl></section>
 <h2>Mistenkelig</h2>
 %s<footer>Serveren lagrer bare krypterte pakker og kan ikke lese meldinger eller posisjoner.
-Siden oppdateres hvert 30. sekund.</footer>
+Siden oppdateres hvert 30. sekund. <a href="/debug">Radiologg</a></footer>
 </main></body></html>""" % ("SOS · " if banners else "", STYLE, time.strftime("%H:%M", time.localtime(now)),
                              banners, units, _gateway_card(status["gateway"], now), server, suspicious)
+
+
+def debug_page(radio, mesh, now=None):
+    """The radio log: our packets the gateway heard (header only, never content),
+    and whether Meshtastic nodes carried them. Reloads every 10 s."""
+    now = int(now or time.time())
+    r = mesh.roster()
+    names = {m.number: m.name for m in r.members} if r else {}
+
+    def who(byte):
+        if byte == 0xFF:
+            return "alle"
+        name = names.get(P.person(byte)) or "nr. %d" % P.person(byte)
+        return name + (" (mobil)" if byte & P.PHONE and byte != 0xFF else "")
+
+    rows = []
+    for e in radio["log"]:
+        if e["meshtastic_hops"] is None:
+            way = '<span class="dim">ukjent</span>'
+        elif e["meshtastic_hops"] == 0:
+            way = "direkte"
+        else:
+            way = '<strong>via Meshtastic</strong>, %d hopp (sist fra ..%02x)' % (e["meshtastic_hops"], e["relay"])
+        rows.append("<tr><td>%s</td><td>%s%s</td><td>%s → %s</td><td>%d B</td><td>%s dBm · %s dB</td><td>%s</td></tr>" % (
+            time.strftime("%H:%M:%S", time.localtime(e["at"])), html.escape(e["type"]),
+            (" " + e["piece"]) if e["piece"] else "", html.escape(who(e["sender"])), html.escape(who(e["recipient"])),
+            e["bytes"], number(e["rssi"]), number(e["snr"], 1), way))
+    table = ("<table><tr><th>Tid</th><th>Type</th><th>Fra → til</th><th>Størrelse</th><th>Signal</th><th>Vei</th></tr>"
+             + "".join(rows) + "</table>") if rows else '<p class="dim">Ingen pakker hørt siden serveren startet.</p>'
+    return """<!doctype html><html lang="no"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="refresh" content="10">
+<title>Radiologg · Waddle mesh</title><style>%s
+table{width:100%%;border-collapse:collapse;font-size:14px}td,th{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
+th{color:var(--dim);font-weight:600}a{color:inherit}</style></head><body><main>
+<header><h1>Radiologg</h1><span class="dim small">kl. %s · <a href="/">status</a></span></header>
+<section class="card"><dl><dt>Meshtastic-trafikk hørt</dt><dd>%d pakker siste time</dd>
+<dt>Våre pakker i loggen</dt><dd>%d</dd></dl></section>
+<section class="card">%s</section>
+<footer>Bare pakkehodet vises, aldri innhold. «Via Meshtastic» betyr at en Meshtastic-node sendte pakken videre
+på veien hit. Loggen ligger i minnet og tømmes når serveren starter på nytt. Siden oppdateres hvert 10. sekund.</footer>
+</main></body></html>""" % (STYLE, time.strftime("%H:%M", time.localtime(now)), radio["meshtastic_last_hour"],
+                             len(radio["log"]), table)
 
 
 class WebServer(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, address, mesh, gateway_status, cert=None, key=None):
+    def __init__(self, address, mesh, gateway_status, cert=None, key=None, radio_info=None):
         super().__init__(address, Handler)
         self.mesh = mesh
         self.gateway_status = gateway_status
+        self.radio_info = radio_info or (lambda: {"log": [], "meshtastic_last_hour": 0})
         self.join_times = {}  # address -> times of its join requests in the last hour
         self.uploads = {}  # member -> [hour it started, packets uploaded in it]
         self.join_lock = threading.Lock()

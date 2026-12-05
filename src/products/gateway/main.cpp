@@ -214,10 +214,14 @@ void handleReceived() {
   const float snr = radio.getSNR();
   startReceive();
   if (state != RADIOLIB_ERR_NONE) return;
-  // Ours inside a Meshtastic frame (MeshFrame.h); Meshtastic's own traffic is skipped.
+  // Ours inside a Meshtastic frame (MeshFrame.h). Meshtastic's own traffic is
+  // only counted, for the Pi's radio log: "MT <rssi> <snr>".
   const uint8_t* data = nullptr;
   size_t len = 0;
-  if (!mesh::frame::unwrap(frame, frameLen, data, len)) return;
+  if (!mesh::frame::unwrap(frame, frameLen, data, len)) {
+    if (frameLen >= mesh::frame::SIZE && !standalone()) Serial.printf("MT %d %.1f\n", rssi, snr);
+    return;
+  }
   mesh::Header h;
   // Only WaddleOS packets count; other LoRa traffic on the frequency is ignored.
   if (!mesh::readHeader(data, len, h)) return;
@@ -225,9 +229,11 @@ void handleReceived() {
   if (standalone()) {
     handleStandalone(data, len);
   } else {
+    // Then the frame's hops left (below frame::HOPS: a Meshtastic node carried
+    // it) and the last byte of whoever sent this copy.
     Serial.printf("RX %d %.1f ", rssi, snr);
     printHex(data, len);
-    Serial.write('\n');
+    Serial.printf(" %u %u\n", unsigned(frame[12] & 0x07), unsigned(frame[15]));
   }
   digitalWrite(PIN_LED, LOW);
 }
