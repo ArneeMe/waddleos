@@ -7,6 +7,7 @@
 #include "MeshConfig.h"
 
 #include <algorithm>
+#include <map>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -320,13 +321,21 @@ std::vector<ChatMessage> MessageStore::load(const uint8_t conversation, const si
       }
     }
   }
-  // In the order they were written, not the order they arrived (catching up
-  // from several units mixes them).
-  std::stable_sort(all.begin(), all.end(), [](const ChatMessage& a, const ChatMessage& b) {
-    if (a.time != b.time) return a.time < b.time;
-    if (a.sender != b.sender) return a.sender < b.sender;
-    return a.counter < b.counter;
-  });
+  // In the order they arrived, which is what the chat shows: a sender's clock
+  // can be wrong (a new unit's can start on any date), so their times do not
+  // decide. Only one sender's own messages are put in their counter order, in
+  // the places they hold, since one that was missing can come later.
+  std::map<uint8_t, std::vector<size_t>> places;
+  for (size_t i = 0; i < all.size(); i++) places[all[i].sender].push_back(i);
+  for (const auto& entry : places) {
+    const auto& at = entry.second;
+    std::vector<ChatMessage> mine;
+    mine.reserve(at.size());
+    for (const size_t i : at) mine.push_back(std::move(all[i]));
+    std::stable_sort(mine.begin(), mine.end(),
+                     [](const ChatMessage& a, const ChatMessage& b) { return a.counter < b.counter; });
+    for (size_t k = 0; k < at.size(); k++) all[at[k]] = std::move(mine[k]);
+  }
   if (all.size() > limit) all.erase(all.begin(), all.begin() + long(all.size() - limit));
   return all;
 }
