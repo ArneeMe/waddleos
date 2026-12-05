@@ -7,6 +7,7 @@ server then asks for them with DUMP and, once all came, sends CLEAR.
 Uses only the standard library (termios), so no pyserial is needed.
 """
 
+import collections
 import logging
 import os
 import queue
@@ -24,6 +25,8 @@ PING_EVERY_S = 10
 # The gateway goes standalone after 30 s without a line from the Pi. One that
 # has said nothing for as long is shown as "not answering".
 ANSWER_TIMEOUT_S = 30
+RADIO_LOG_SIZE = 200
+FRAME_HOPS = 3  # every frame leaves our units with this hop limit (lib/WaddleMesh/src/MeshFrame.h)
 
 
 class Gateway:
@@ -46,6 +49,10 @@ class Gateway:
         self.last_tx = None  # the packet last given to the gateway, until its answer
         self.hold_until = 0  # nothing more to the gateway before this (its airtime is full)
         self.last_error = None  # {"at": time, "line": "ERR …"} for the status page
+        # The radio log (/debug): our packets heard, header only, and when
+        # Meshtastic's own traffic was heard. Kept in memory, gone at restart.
+        self.radio_log = collections.deque(maxlen=RADIO_LOG_SIZE)
+        self.meshtastic_heard = collections.deque(maxlen=5000)
         server.radio = self
 
     def send(self, raw):
@@ -53,6 +60,25 @@ class Gateway:
             self.outbox.put_nowait(raw)
         except queue.Full:
             log.warning("LoRa outbox full, dropping a packet")
+
+    def _log_radio(self, raw, rssi, snr, hops_left, relay):
+        try:
+            h = P.parse_header(raw)
+        except P.BadPacket:
+            return
+        self.radio_log.appendleft({
+            "at": int(time.time()), "type": P.TYPE_NAMES[h.type], "sender": h.sender, "recipient": h.recipient,
+            "counter": h.counter, "piece": "%d/%d" % (h.piece_index + 1, h.piece_count) if h.fragmented else "",
+            "bytes": len(raw), "rssi": rssi, "snr": snr, "hops_left": hops_left, "relay": relay,
+            # Our units send every frame with frame::HOPS; fewer left means
+            # Meshtastic nodes carried it on the way.
+            "meshtastic_hops": None if hops_left is None else max(0, FRAME_HOPS - hops_left),
+        })
+
+    def radio_info(self):
+        """The radio log for /debug: newest first, and Meshtastic traffic heard."""
+        hour_ago = time.time() - 3600
+        return {"log": list(self.radio_log), "meshtastic_last_hour": sum(1 for t in self.meshtastic_heard if t > hour_ago)}
 
     def status(self):
         """What the status page shows about the gateway."""
@@ -114,13 +140,18 @@ class Gateway:
         if not parts:
             return
         self.last_heard = time.time()
-        if parts[0] == "RX" and len(parts) == 4:
+        if parts[0] == "RX" and len(parts) in (4, 6):
             try:
                 rssi, snr, raw = int(parts[1]), float(parts[2]), bytes.fromhex(parts[3])
+                hops_left = int(parts[4]) if len(parts) == 6 else None
+                relay = int(parts[5]) if len(parts) == 6 else None
             except ValueError:
                 return
+            self._log_radio(raw, rssi, snr, hops_left, relay)
             for answer in self.server.handle(raw, "lora", rssi, snr):
                 self.send(answer)
+        elif parts[0] == "MT":
+            self.meshtastic_heard.append(time.time())
         elif parts[0] == "PONG" and len(parts) >= 2 and parts[1].isdigit():
             self.kept = int(parts[1])
             self.version = " ".join(parts[2:]) or self.version

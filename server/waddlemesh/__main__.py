@@ -70,7 +70,7 @@ def serve(cfg):
     cert = cfg["cert"] if os.path.exists(cfg["cert"]) else None
     if not cert:
         logging.warning("No certificate at %s: serving plain HTTP. Run make-cert.", cfg["cert"])
-    web = WebServer((host, int(port)), mesh, gateway.status, cert, cfg["key"])
+    web = WebServer((host, int(port)), mesh, gateway.status, cert, cfg["key"], radio_info=gateway.radio_info)
     logging.info("listening on %s", cfg["listen"])
     web.serve_forever()
 

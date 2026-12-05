@@ -31,7 +31,7 @@ from waddlemesh.__main__ import load_config, main
 from waddlemesh.core import Server, no_hops
 from waddlemesh.gateway import Gateway
 from waddlemesh.store import Store
-from waddlemesh.web import WebServer, status_page
+from waddlemesh.web import WebServer, debug_page, status_page
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 with open(os.path.join(ROOT, "protocol", "vectors.json")) as f:
@@ -422,6 +422,40 @@ class GatewayLinkTests(unittest.TestCase):
         self.assertTrue(link.status()["answering"])
         link.last_heard -= 31
         self.assertFalse(link.status()["answering"])
+
+
+class RadioLogTests(unittest.TestCase):
+    """The radio log (/debug): our packets heard, and whether Meshtastic carried them."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir)
+        self.store = Store(os.path.join(self.dir, "mesh.db"))
+        self.server = Server(self.store, NETWORK)
+        self.link = Gateway("/nonexistent", self.server)
+        self.link._write = lambda line: None
+
+    def test_direct_and_carried_by_meshtastic(self):
+        pos = P.Header(type=P.POS, network=NETWORK, sender=2, recipient=P.EVERYONE, counter=5).pack() + bytes(20)
+        self.link._handle_line("RX -40 9.5 %s 3 171" % pos.hex())   # straight from a unit
+        self.link._handle_line("RX -110 -4.0 %s 1 18" % pos.hex())  # two Meshtastic hops on the way
+        self.link._handle_line("RX -50 8.0 %s" % pos.hex())         # an older gateway: no frame data
+        log = self.link.radio_info()["log"]
+        self.assertEqual([e["meshtastic_hops"] for e in log], [None, 2, 0])  # newest first
+        self.assertEqual((log[1]["type"], log[1]["sender"], log[1]["relay"]), ("POS", 2, 18))
+
+    def test_meshtastic_traffic_is_counted(self):
+        for _ in range(3):
+            self.link._handle_line("MT -90 2.5")
+        self.assertEqual(self.link.radio_info()["meshtastic_last_hour"], 3)
+
+    def test_page(self):
+        msg = P.Header(type=P.MSG, network=NETWORK, sender=1, recipient=2, counter=9).pack() + bytes(30)
+        self.link._handle_line("RX -100 -2.0 %s 2 18" % msg.hex())
+        page = debug_page(self.link.radio_info(), self.server)
+        self.assertIn("via Meshtastic</strong>, 1 hopp (sist fra ..12)", page)
+        self.assertIn("nr. 1 → nr. 2", page)
+        self.assertNotIn("<script", page)
 
 
 class StatusPageTests(unittest.TestCase):
