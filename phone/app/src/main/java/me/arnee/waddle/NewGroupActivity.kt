@@ -5,12 +5,13 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.view.View
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import me.arnee.design.WaddleTokens
+import me.arnee.design.WaddleUi
 import org.json.JSONArray
 
 /** Ny gruppe: who is in it (you always are) and a name; then its chat. */
@@ -22,21 +23,16 @@ class NewGroupActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val page = Ui.column(this)
-        page.setBackgroundColor(Ui.PAPER)
+        val page = Ui.column(this, WaddleTokens.SPACE_3)
         page.addView(Ui.header(this, "Ny gruppe") { finish() })
-        val list = Ui.column(this)
-        list.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 16), 0)
-        list.addView(Ui.text(this, "Hvem skal være med? Du er alltid med.", 14f, color = Ui.DIM))
-        name = EditText(this).apply { hint = "Navn (valgfritt)" }
+        page.addView(Ui.text(this, "Hvem skal være med? Du er alltid med.", muted = true))
+        val list = WaddleUi.box(this)
+        name = Ui.field(this, "Navn (valgfritt)")
         page.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(-1, 0, 1f))
         make = Ui.button(this, "Lag gruppen") { make() }
-        val bottom = Ui.column(this)
-        bottom.setPadding(Ui.dp(this, 16), Ui.dp(this, 8), Ui.dp(this, 16), Ui.dp(this, 16))
-        bottom.addView(name)
-        bottom.addView(make, LinearLayout.LayoutParams(-1, -2).apply { topMargin = Ui.dp(this@NewGroupActivity, 8) })
-        page.addView(bottom)
-        setContentView(page)
+        page.addView(name)
+        page.addView(make, LinearLayout.LayoutParams(-1, -2))
+        Ui.page(this, page)
         update()
         Mesh.run {
             val members = JSONArray(Mesh.members())
@@ -44,17 +40,20 @@ class NewGroupActivity : Activity() {
                 for (i in 0 until members.length()) {
                     val m = members.getJSONObject(i)
                     val n = m.getInt("number")
+                    if (i > 0) list.addView(Ui.line(this))
                     list.addView(CheckBox(this).apply {
                         text = m.getString("name")
-                        textSize = 17f
-                        setTextColor(Ui.INK)
-                        setPadding(Ui.dp(this@NewGroupActivity, 8), Ui.dp(this@NewGroupActivity, 12), 0, Ui.dp(this@NewGroupActivity, 12))
+                        textSize = WaddleTokens.TEXT_BASE
+                        typeface = WaddleUi.font(this@NewGroupActivity)
+                        setTextColor(WaddleUi.palette(this@NewGroupActivity).text)
+                        buttonTintList = android.content.res.ColorStateList.valueOf(WaddleUi.palette(this@NewGroupActivity).accent)
+                        val pad = Ui.dp(this@NewGroupActivity, WaddleTokens.SPACE_3)
+                        setPadding(Ui.dp(this@NewGroupActivity, WaddleTokens.SPACE_2), pad, 0, pad)
                         setOnCheckedChangeListener { _, on ->
                             if (on) chosen.add(n) else chosen.remove(n)
                             update()
                         }
                     })
-                    list.addView(View(this).apply { setBackgroundColor(Ui.LINE) }, LinearLayout.LayoutParams(-1, 1))
                 }
             }
         }

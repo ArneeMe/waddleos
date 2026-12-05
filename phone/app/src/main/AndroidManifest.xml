@@ -7,10 +7,10 @@
 
     <application
         android:allowBackup="false"
-        android:icon="@android:drawable/sym_action_chat"
+        android:icon="@mipmap/ic_launcher"
         android:label="Waddle"
         android:networkSecurityConfig="@xml/network_security_config"
-        android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar">
+        android:theme="@style/Waddle">
 
         <activity
             android:name=".MainActivity"
@@ -23,7 +23,7 @@
         <activity
             android:name=".ChatActivity"
             android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".PairActivity" />
+        <activity android:name=".PairActivity" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".NewGroupActivity" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".GroupActivity" />
     </application>

@@ -8,8 +8,10 @@ import android.os.Handler
 import android.os.Looper
 import android.text.InputType
 import android.widget.EditText
+import android.widget.ScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
+import me.arnee.design.WaddleTokens
 import org.json.JSONObject
 import java.net.URLEncoder
 
@@ -25,23 +27,18 @@ class PairActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val page = Ui.column(this)
-        page.setBackgroundColor(Ui.PAPER)
-        val pad = Ui.dp(this, 20)
-        page.setPadding(pad, pad, pad, pad)
-        page.addView(Ui.text(this, "Koble til T5-en din", 24f, bold = true))
-        page.addView(Ui.text(this, "\nMobilen blir en ekstra enhet for deg: den leser og skriver det samme som T5-en, " +
-            "gjennom serveren hjemme.\n\nPå T5-en: Filoverføring → Bli med i nettverk. Skriv inn adressen som står på skjermen.\n", 16f))
-        address = EditText(this).apply {
-            hint = "192.168.1.23"
+        val page = Ui.column(this, WaddleTokens.SPACE_4)
+        page.addView(Ui.header(this, "Koble til T5-en"))
+        page.addView(Ui.text(this, "Mobilen blir en ekstra enhet for deg: den leser og skriver det samme som T5-en, gjennom serveren hjemme."))
+        page.addView(Ui.text(this, "På T5-en: Filoverføring → Bli med i nettverk. Skriv inn adressen som står på skjermen.", muted = true))
+        address = Ui.field(this, "192.168.1.23").apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
         }
         page.addView(address)
-        page.addView(Ui.button(this, "Koble til") { pair() }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = pad })
-        status = Ui.text(this, "", 15f, color = Ui.DIM)
-        status.setPadding(0, pad, 0, 0)
+        page.addView(Ui.button(this, "Koble til") { pair() }, LinearLayout.LayoutParams(-1, -2))
+        status = Ui.text(this, "", muted = true)
         page.addView(status)
-        setContentView(page)
+        Ui.page(this, ScrollView(this).apply { addView(page) })
     }
 
     private fun say(text: String) {

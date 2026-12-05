@@ -9,6 +9,8 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import me.arnee.design.WaddleTokens
+import me.arnee.design.WaddleUi
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -29,19 +31,23 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val page = Ui.column(this)
-        page.setBackgroundColor(Ui.PAPER)
-        val top = Ui.row(this)
-        top.addView(Ui.header(this, "Waddle"), LinearLayout.LayoutParams(0, -2, 1f))
-        top.addView(Ui.button(this, "Synk", filled = false) { sync() })
-        top.setPadding(0, 0, Ui.dp(this, 12), 0)
+        val page = Ui.column(this, WaddleTokens.SPACE_3)
+        val top = Ui.header(this, "Waddle")
+        val side = Ui.dp(this, WaddleTokens.SPACE_12)
+        val pad = Ui.dp(this, WaddleTokens.SPACE_3)
+        top.addView(WaddleUi.icon(this, "reload").apply {
+            layoutParams = LinearLayout.LayoutParams(side, side)
+            setPadding(pad, pad, pad, pad)
+            contentDescription = "Synk"
+            isClickable = true
+            setOnClickListener { sync() }
+        })
         page.addView(top)
-        status = Ui.text(this, "", 13f, color = Ui.DIM)
-        status.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 16), Ui.dp(this, 8))
+        status = Ui.text(this, "", WaddleTokens.TEXT_SM, muted = true)
         page.addView(status)
-        list = Ui.column(this)
+        list = WaddleUi.box(this)
         page.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(-1, 0, 1f))
-        setContentView(page)
+        Ui.page(this, page)
     }
 
     override fun onResume() {
@@ -105,22 +111,26 @@ class MainActivity : Activity() {
     }
 
     private fun item(c: JSONObject): View {
-        val box = Ui.row(this)
-        box.setPadding(Ui.dp(this, 16), Ui.dp(this, 12), Ui.dp(this, 16), Ui.dp(this, 12))
-        val texts = Ui.column(this)
-        texts.addView(Ui.text(this, c.optString("title"), 17f, bold = true))
+        val p = WaddleUi.palette(this)
         val last = c.optString("last").ifEmpty { "Ingen meldinger ennå" }
-        texts.addView(Ui.text(this, last, 14f, color = Ui.DIM).apply { maxLines = 1 })
-        box.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
+        val conv = c.getInt("conv")
+        val icon = when {
+            conv < 0 -> "plus"
+            conv == 0 || conv > 32 -> "users"
+            else -> "user"
+        }
+        val box = WaddleUi.listRow(this, c.optString("title"), last, icon)
+        ((box.getChildAt(1) as? LinearLayout)?.getChildAt(1) as? TextView)?.maxLines = 1
         val unread = c.optInt("unread")
         if (unread > 0) {
-            box.addView(Ui.text(this, unread.toString(), 14f, bold = true, color = android.graphics.Color.WHITE).apply {
-                background = Ui.rounded(Ui.INK, Ui.dp(this@MainActivity, 14).toFloat())
-                setPadding(Ui.dp(this@MainActivity, 9), Ui.dp(this@MainActivity, 2), Ui.dp(this@MainActivity, 9), Ui.dp(this@MainActivity, 2))
+            val pad = Ui.dp(this, WaddleTokens.SPACE_2)
+            box.addView(Ui.text(this, unread.toString(), WaddleTokens.TEXT_SM, bold = true).apply {
+                setTextColor(p.onAccent)
+                background = WaddleUi.outline(this@MainActivity, p.accent, p.accent)
+                setPadding(pad, 0, pad, 0)
             })
         }
         box.setOnClickListener {
-            val conv = c.getInt("conv")
             if (conv < 0) {
                 startActivity(Intent(this, NewGroupActivity::class.java))
             } else {
@@ -128,8 +138,8 @@ class MainActivity : Activity() {
             }
         }
         val wrap = Ui.column(this)
+        if (list.childCount > 0) wrap.addView(Ui.line(this))
         wrap.addView(box)
-        wrap.addView(View(this).apply { setBackgroundColor(Ui.LINE) }, LinearLayout.LayoutParams(-1, 1))
         return wrap
     }
 }
