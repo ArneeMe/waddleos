@@ -50,6 +50,9 @@ together (firmware, arnee.me, the `waddle` command) and
 - `phone/` is the Android app (the member's second device, docs/waddle/PHONE.md):
   the same mesh C++ through the NDK, Kotlin screens. It cannot be built in a
   cloud session (Android SDK downloads are blocked); CI builds it.
+  The screens use the Waddle design system: `me.arnee.design` and the `waddle_*`
+  resources come from the design repo (`scripts/sync-app.sh phone/app`), and
+  `Ui.page` pads every screen for the system bars and the keyboard.
 - `WADDLE` and `WADDLE_PRIVATE` are always on. Old `#if WADDLE` blocks may be
   simplified to plain code. A change in `core/` must build for both devices.
 - User-facing text goes through `tr(STR_*)` with Norwegian in

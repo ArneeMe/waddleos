@@ -3,7 +3,6 @@ package me.arnee.waddle
 import android.app.Activity
 import android.app.AlertDialog
 import android.graphics.Typeface
-import android.graphics.Color
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -11,6 +10,8 @@ import android.view.Gravity
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import me.arnee.design.WaddleTokens
+import me.arnee.design.WaddleUi
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -19,6 +20,7 @@ import org.json.JSONObject
  * "+" starts a poll or a game of Fire på rad; they show as cards.
  */
 class ChatActivity : Activity() {
+    private val p by lazy { WaddleUi.palette(this) }
     private val main = Handler(Looper.getMainLooper())
     private lateinit var messages: LinearLayout
     private lateinit var scroll: ScrollView
@@ -30,22 +32,23 @@ class ChatActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         conv = intent.getIntExtra("conv", 0)
-        val page = Ui.column(this)
-        page.setBackgroundColor(Ui.PAPER)
+        val page = Ui.column(this, WaddleTokens.SPACE_3)
         val header = Ui.column(this)
         page.addView(header)
         messages = Ui.column(this)
-        messages.setPadding(Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 12), Ui.dp(this, 8))
         scroll = ScrollView(this).apply { addView(messages) }
+        // When the keyboard opens the list gets shorter; keep the newest message in view.
+        scroll.addOnLayoutChangeListener { _, _, _, _, bottom, _, _, _, oldBottom ->
+            if (bottom < oldBottom) scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
+        }
         page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         val bottom = Ui.row(this)
-        bottom.setPadding(Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 12), Ui.dp(this, 12))
         bottom.addView(Ui.button(this, "+", filled = false) { plus() })
-        input = EditText(this).apply { hint = "Skriv melding …" }
+        input = Ui.field(this, "Skriv melding …")
         bottom.addView(input, LinearLayout.LayoutParams(0, -2, 1f))
         bottom.addView(Ui.button(this, "Send") { send() })
         page.addView(bottom)
-        setContentView(page)
+        Ui.page(this, page)
         Mesh.run {
             val title = Mesh.title(conv)
             main.post {
@@ -103,11 +106,12 @@ class ChatActivity : Activity() {
     }
 
     private fun newPoll() {
-        val form = Ui.column(this)
-        form.setPadding(Ui.dp(this, 20), Ui.dp(this, 8), Ui.dp(this, 20), 0)
-        val question = EditText(this).apply { hint = "Hva vil du spørre om?" }
+        val form = Ui.column(this, WaddleTokens.SPACE_2)
+        val pad = Ui.dp(this, WaddleTokens.SPACE_6)
+        form.setPadding(pad, Ui.dp(this, WaddleTokens.SPACE_2), pad, 0)
+        val question = Ui.field(this, "Hva vil du spørre om?")
         form.addView(question)
-        val options = listOf("Svar 1", "Svar 2", "Svar 3 (valgfritt)", "Svar 4 (valgfritt)").map { EditText(this).apply { hint = it } }
+        val options = listOf("Svar 1", "Svar 2", "Svar 3 (valgfritt)", "Svar 4 (valgfritt)").map { Ui.field(this, it) }
         options.forEach { form.addView(it) }
         AlertDialog.Builder(this)
             .setTitle("Avstemning")
@@ -133,7 +137,7 @@ class ChatActivity : Activity() {
     private fun show(chat: JSONArray, writable: Boolean) {
         messages.removeAllViews()
         input.isEnabled = writable
-        if (!writable) input.hint = "Venter på nøkkel fra T5-en"
+        input.hint = if (writable) "Skriv melding …" else "Venter på nøkkel fra T5-en"
         val group = conv == 0 || conv > 32
         for (i in 0 until chat.length()) messages.addView(bubble(chat.getJSONObject(i), group))
         scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
@@ -144,7 +148,7 @@ class ChatActivity : Activity() {
         val box = Ui.column(this)
         box.gravity = if (mine) Gravity.END else Gravity.START
         val head = (if (!mine && group) m.optString("from") + "  " else "") + Ui.time(m.optLong("time"))
-        box.addView(Ui.text(this, head, 12f, color = Ui.DIM))
+        box.addView(Ui.text(this, head, WaddleTokens.TEXT_SM, muted = true))
         when {
             m.has("poll") -> box.addView(pollCard(m), LinearLayout.LayoutParams(-1, -2))
             m.has("game") && m.getJSONObject("game").optString("kind") == "chess" ->
@@ -153,21 +157,23 @@ class ChatActivity : Activity() {
                 box.addView(shipsCard(m), LinearLayout.LayoutParams(-1, -2))
             m.has("game") -> box.addView(gameCard(m), LinearLayout.LayoutParams(-1, -2))
             else -> {
-                val text = Ui.text(this, m.optString("text"), 16f, color = if (mine) Color.WHITE else Ui.INK)
-                text.background = Ui.rounded(if (mine) Ui.INK else Color.WHITE, Ui.dp(this, 14).toFloat(), if (mine) 0 else Ui.dp(this, 2))
-                text.setPadding(Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 12), Ui.dp(this, 8))
+                val text = Ui.text(this, m.optString("text"))
+                if (mine) text.setTextColor(p.onAccent)
+                text.background = WaddleUi.outline(this, if (mine) p.accent else p.surface, if (mine) p.accent else p.border)
+                text.setPadding(Ui.dp(this, WaddleTokens.SPACE_3), Ui.dp(this, WaddleTokens.SPACE_2), Ui.dp(this, WaddleTokens.SPACE_3), Ui.dp(this, WaddleTokens.SPACE_2))
                 box.addView(text)
             }
         }
         val note = if (mine) m.optString("state") else if (m.optBoolean("warning")) "(!) en melding kan mangle" else ""
-        if (note.isNotEmpty()) box.addView(Ui.text(this, note, 12f, color = Ui.DIM))
-        box.setPadding(0, Ui.dp(this, 6), 0, Ui.dp(this, 6))
+        if (note.isNotEmpty()) box.addView(Ui.text(this, note, WaddleTokens.TEXT_SM, muted = true))
+        box.setPadding(0, Ui.dp(this, WaddleTokens.SPACE_1), 0, Ui.dp(this, WaddleTokens.SPACE_1))
         return box
     }
 
     private fun card(): LinearLayout = Ui.column(this).apply {
-        background = Ui.rounded(Color.WHITE, Ui.dp(this@ChatActivity, 14).toFloat(), Ui.dp(this@ChatActivity, 2))
-        setPadding(Ui.dp(this@ChatActivity, 14), Ui.dp(this@ChatActivity, 10), Ui.dp(this@ChatActivity, 14), Ui.dp(this@ChatActivity, 12))
+        background = WaddleUi.outline(this@ChatActivity, p.surface, p.border)
+        val pad = Ui.dp(this@ChatActivity, WaddleTokens.SPACE_3)
+        setPadding(pad, pad, pad, pad)
     }
 
     /** A poll: tap an answer to vote (or move my vote there). */
@@ -176,19 +182,20 @@ class ChatActivity : Activity() {
         val sender = m.optInt("sender")
         val counter = m.optLong("counter")
         val box = card()
-        box.addView(Ui.text(this, poll.optString("question"), 17f, bold = true))
-        box.addView(Ui.text(this, "Avstemning", 12f, color = Ui.DIM))
+        box.addView(Ui.text(this, poll.optString("question"), WaddleTokens.TEXT_BASE, bold = true))
+        box.addView(Ui.text(this, "Avstemning", WaddleTokens.TEXT_SM, muted = true))
         val options = poll.getJSONArray("options")
         for (i in 0 until options.length()) {
             val o = options.getJSONObject(i)
             val mine = o.optBoolean("mine")
             val names = o.optString("names")
             val label = o.optString("text") + "  ·  " + o.optInt("count") + if (names.isNotEmpty()) "\n$names" else ""
-            val row = Ui.text(this, label, 15f, color = if (mine) Color.WHITE else Ui.INK)
-            row.background = Ui.rounded(if (mine) Ui.INK else Color.WHITE, Ui.dp(this, 10).toFloat(), Ui.dp(this, 2))
-            row.setPadding(Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 12), Ui.dp(this, 8))
+            val row = Ui.text(this, label)
+            if (mine) row.setTextColor(p.onAccent)
+            row.background = WaddleUi.outline(this, if (mine) p.accent else p.bg, if (mine) p.accent else p.border)
+            row.setPadding(Ui.dp(this, WaddleTokens.SPACE_3), Ui.dp(this, WaddleTokens.SPACE_2), Ui.dp(this, WaddleTokens.SPACE_3), Ui.dp(this, WaddleTokens.SPACE_2))
             if (!mine) row.setOnClickListener { act { Mesh.vote(conv, sender, counter, i) } }
-            box.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = Ui.dp(this@ChatActivity, 8) })
+            box.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = Ui.dp(this@ChatActivity, WaddleTokens.SPACE_2) })
         }
         return box
     }
@@ -199,22 +206,22 @@ class ChatActivity : Activity() {
         val sender = m.optInt("sender")
         val counter = m.optLong("counter")
         val box = card()
-        box.addView(Ui.text(this, "Fire på rad", 17f, bold = true))
-        box.addView(Ui.text(this, game.optString("players"), 13f, color = Ui.DIM))
-        box.addView(Ui.text(this, game.optString("status"), 15f, bold = true))
+        box.addView(Ui.text(this, "Fire på rad", WaddleTokens.TEXT_BASE, bold = true))
+        box.addView(Ui.text(this, game.optString("players"), WaddleTokens.TEXT_SM, muted = true))
+        box.addView(Ui.text(this, game.optString("status"), WaddleTokens.TEXT_BASE, bold = true))
         val board = game.optString("board")
         val canMove = game.optBoolean("canMove")
         val cols = 7
         val grid = Ui.column(this)
-        grid.setPadding(0, Ui.dp(this, 8), 0, 0)
+        grid.setPadding(0, Ui.dp(this, WaddleTokens.SPACE_2), 0, 0)
         if (canMove) {
             val drops = Ui.row(this)
             for (c in 0 until cols) {
                 val full = board.getOrNull(c) != '0'
-                val drop = Ui.text(this, if (full) "" else "↓", 20f, bold = true)
+                val drop = Ui.text(this, if (full) "" else "↓", WaddleTokens.TEXT_LG, bold = true)
                 drop.gravity = Gravity.CENTER
                 if (!full) drop.setOnClickListener { act { Mesh.move(conv, sender, counter, c.toString()) } }
-                drops.addView(drop, LinearLayout.LayoutParams(0, Ui.dp(this, 36), 1f))
+                drops.addView(drop, LinearLayout.LayoutParams(0, Ui.dp(this, WaddleTokens.SPACE_8), 1f))
             }
             grid.addView(drops)
         }
@@ -222,8 +229,8 @@ class ChatActivity : Activity() {
             val line = Ui.row(this)
             for (c in 0 until cols) {
                 val piece = when (board[r * cols + c]) { '1' -> "●"; '2' -> "◯"; else -> "·" }
-                val cell = Ui.text(this, piece, 22f).apply { gravity = Gravity.CENTER; typeface = Typeface.MONOSPACE }
-                line.addView(cell, LinearLayout.LayoutParams(0, Ui.dp(this, 34), 1f))
+                val cell = Ui.text(this, piece, WaddleTokens.TEXT_LG).apply { gravity = Gravity.CENTER; typeface = Typeface.MONOSPACE }
+                line.addView(cell, LinearLayout.LayoutParams(0, Ui.dp(this, WaddleTokens.SPACE_8), 1f))
             }
             grid.addView(line)
         }
@@ -238,15 +245,15 @@ class ChatActivity : Activity() {
         val counter = m.optLong("counter")
         val key = "$sender:$counter"
         val box = card()
-        box.addView(Ui.text(this, "Sjakk", 17f, bold = true))
-        box.addView(Ui.text(this, game.optString("players"), 13f, color = Ui.DIM))
-        box.addView(Ui.text(this, game.optString("status"), 15f, bold = true))
+        box.addView(Ui.text(this, "Sjakk", WaddleTokens.TEXT_BASE, bold = true))
+        box.addView(Ui.text(this, game.optString("players"), WaddleTokens.TEXT_SM, muted = true))
+        box.addView(Ui.text(this, game.optString("status"), WaddleTokens.TEXT_BASE, bold = true))
         val board = game.optString("board")
         val flipped = game.optBoolean("flipped")
         val canMove = game.optBoolean("canMove")
         val from = chessFrom[key]
         val grid = Ui.column(this)
-        grid.setPadding(0, Ui.dp(this, 8), 0, 0)
+        grid.setPadding(0, Ui.dp(this, WaddleTokens.SPACE_2), 0, 0)
         for (row in 0 until 8) {
             val line = Ui.row(this)
             for (col in 0 until 8) {
@@ -259,10 +266,10 @@ class ChatActivity : Activity() {
                     'k' -> "♚"; 'q' -> "♛"; 'r' -> "♜"; 'b' -> "♝"; 'n' -> "♞"; 'p' -> "♟"
                     else -> ""
                 }
-                val cell = Ui.text(this, glyph, 24f).apply { gravity = Gravity.CENTER }
+                val cell = Ui.text(this, glyph, WaddleTokens.TEXT_LG).apply { gravity = Gravity.CENTER }
                 val dark = (file + rank) % 2 == 0
-                cell.setBackgroundColor(if (name == from) Ui.INK else if (dark) Ui.LINE else Color.WHITE)
-                if (name == from) cell.setTextColor(Color.WHITE)
+                cell.setBackgroundColor(if (name == from) p.accent else if (dark) p.border else p.surface)
+                if (name == from) cell.setTextColor(p.onAccent)
                 if (canMove) cell.setOnClickListener {
                     val first = chessFrom[key]
                     if (first == null || first == name) {
@@ -273,7 +280,7 @@ class ChatActivity : Activity() {
                         act { Mesh.move(conv, sender, counter, first + name) }
                     }
                 }
-                line.addView(cell, LinearLayout.LayoutParams(0, Ui.dp(this, 40), 1f))
+                line.addView(cell, LinearLayout.LayoutParams(0, Ui.dp(this, WaddleTokens.SPACE_8 + WaddleTokens.SPACE_2), 1f))
             }
             grid.addView(line)
         }
@@ -296,20 +303,20 @@ class ChatActivity : Activity() {
         val sender = m.optInt("sender")
         val counter = m.optLong("counter")
         val box = card()
-        box.addView(Ui.text(this, "Senk skipet", 17f, bold = true))
-        box.addView(Ui.text(this, game.optString("players"), 13f, color = Ui.DIM))
-        box.addView(Ui.text(this, game.optString("status"), 15f, bold = true))
+        box.addView(Ui.text(this, "Senk skipet", WaddleTokens.TEXT_BASE, bold = true))
+        box.addView(Ui.text(this, game.optString("players"), WaddleTokens.TEXT_SM, muted = true))
+        box.addView(Ui.text(this, game.optString("status"), WaddleTokens.TEXT_BASE, bold = true))
         val canMove = game.optBoolean("canMove")
         fun sea(cells: String, size: Int, fire: Boolean): LinearLayout {
             val grid = Ui.column(this)
-            grid.setPadding(0, Ui.dp(this, 8), 0, 0)
+            grid.setPadding(0, Ui.dp(this, WaddleTokens.SPACE_2), 0, 0)
             for (row in 0 until 8) {
                 val line = Ui.row(this)
                 for (col in 0 until 8) {
                     val c = cells.getOrNull(row * 8 + col) ?: '.'
                     val glyph = when (c) { 'm' -> "·"; 'h', 'x' -> "✕"; 's' -> "■"; '?' -> "○"; else -> "" }
-                    val cell = Ui.text(this, glyph, if (size > 30) 20f else 12f).apply { gravity = Gravity.CENTER }
-                    cell.background = Ui.rounded(if (c == 'o' || c == 'x') Ui.LINE else Color.WHITE, 0f, 1, Ui.LINE)
+                    val cell = Ui.text(this, glyph, if (size > WaddleTokens.SPACE_6) WaddleTokens.TEXT_LG else WaddleTokens.TEXT_SM).apply { gravity = Gravity.CENTER }
+                    cell.background = WaddleUi.outline(this, if (c == 'o' || c == 'x') p.border else p.surface, p.border)
                     if (fire && canMove && c == '.') {
                         val name = "${'a' + col}${8 - row}"
                         cell.setOnClickListener { act { Mesh.move(conv, sender, counter, name) } }
@@ -320,9 +327,9 @@ class ChatActivity : Activity() {
             }
             return grid
         }
-        box.addView(sea(game.optString("board"), 38, true))
-        box.addView(Ui.text(this, "Ditt hav", 13f, bold = true).apply { setPadding(0, Ui.dp(this@ChatActivity, 10), 0, 0) })
-        box.addView(sea(game.optString("sea"), 20, false))
+        box.addView(sea(game.optString("board"), WaddleTokens.SPACE_8 + WaddleTokens.SPACE_1, true))
+        box.addView(Ui.text(this, "Ditt hav", WaddleTokens.TEXT_SM, bold = true).apply { setPadding(0, Ui.dp(this@ChatActivity, WaddleTokens.SPACE_3), 0, 0) })
+        box.addView(sea(game.optString("sea"), WaddleTokens.SPACE_4 + WaddleTokens.SPACE_1, false))
         if (game.optBoolean("mine") && !game.optBoolean("over")) {
             box.addView(Ui.button(this, "Gi opp", filled = false) {
                 AlertDialog.Builder(this)

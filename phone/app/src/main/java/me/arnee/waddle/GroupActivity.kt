@@ -4,8 +4,10 @@ import android.app.Activity
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.view.View
+import android.widget.ScrollView
 import android.widget.LinearLayout
+import me.arnee.design.WaddleTokens
+import me.arnee.design.WaddleUi
 import org.json.JSONObject
 
 /** A group: who is in it, and "Forlat gruppe" (asks once more). */
@@ -25,21 +27,18 @@ class GroupActivity : Activity() {
     }
 
     private fun show(title: String, group: JSONObject) {
-        val page = Ui.column(this)
-        page.setBackgroundColor(Ui.PAPER)
+        val page = Ui.column(this, WaddleTokens.SPACE_4)
         page.addView(Ui.header(this, title) { finish() })
-        val body = Ui.column(this)
-        body.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 16), 0)
-        body.addView(Ui.text(this, "MEDLEMMER", 12f, bold = true, color = Ui.DIM))
+        page.addView(Ui.text(this, "Medlemmer", WaddleTokens.TEXT_SM, bold = true, muted = true))
         val names = group.optJSONArray("members")
-        for (i in 0 until (names?.length() ?: 0)) {
-            body.addView(Ui.text(this, names!!.getString(i), 17f, bold = true).apply {
-                setPadding(0, Ui.dp(this@GroupActivity, 12), 0, Ui.dp(this@GroupActivity, 12))
-            })
-            body.addView(View(this).apply { setBackgroundColor(Ui.LINE) }, LinearLayout.LayoutParams(-1, 1))
-        }
+        page.addView(WaddleUi.box(this).apply {
+            for (i in 0 until (names?.length() ?: 0)) {
+                if (i > 0) addView(Ui.line(this@GroupActivity))
+                addView(WaddleUi.listRow(this@GroupActivity, names!!.getString(i), null, "user"))
+            }
+        })
         if (group.optBoolean("left")) {
-            body.addView(Ui.text(this, "\nDu har forlatt gruppen. Meldingene fra før kan du fortsatt lese.", 14f, color = Ui.DIM))
+            page.addView(Ui.text(this, "Du har forlatt gruppen. Meldingene fra før kan du fortsatt lese.", muted = true))
         } else {
             val leave = Ui.button(this, "Forlat gruppe", filled = false) {}
             leave.setOnClickListener {
@@ -54,10 +53,9 @@ class GroupActivity : Activity() {
                     }
                 }
             }
-            body.addView(leave, LinearLayout.LayoutParams(-1, -2).apply { topMargin = Ui.dp(this@GroupActivity, 24) })
-            body.addView(Ui.text(this, "\nDen som går ut, kan lese det som ble skrevet før, men ikke det som kommer etterpå.", 13f, color = Ui.DIM))
+            page.addView(leave, LinearLayout.LayoutParams(-1, -2))
+            page.addView(Ui.text(this, "Den som går ut, kan lese det som ble skrevet før, men ikke det som kommer etterpå.", WaddleTokens.TEXT_SM, muted = true))
         }
-        page.addView(body)
-        setContentView(page)
+        Ui.page(this, ScrollView(this).apply { addView(page) })
     }
 }
