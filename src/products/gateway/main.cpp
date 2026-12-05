@@ -16,9 +16,11 @@
 //                   PING <group id> <member bits hex>  (every 10 s)   DUMP   CLEAR (answered with OK)
 
 #include <Arduino.h>
+#include <algorithm>
 #include <GatewayStore.h>
 #include <LittleFS.h>
 #include <MeshPacket.h>
+#include <MeshFrame.h>
 #include <MeshRadioRules.h>
 #include <Preferences.h>
 #include <RadioLib.h>
@@ -116,11 +118,14 @@ void startReceive() {
 
 // Sends one packet within the airtime budget. Returns "" or why it was not sent.
 const char* sendPacket(const uint8_t* data, const size_t len) {
-  const uint32_t airtime = mesh::airtimeMs(params, len);
+  uint8_t frame[mesh::frame::SIZE + mesh::MAX_PACKET];
+  const size_t framed = mesh::frame::wrap(data, len, frame);
+  if (!framed) return "packet";
+  const uint32_t airtime = mesh::airtimeMs(params, framed);
   if (!budget.allows(airtime, millis())) return "airtime";
   budget.spend(airtime, millis());
   frontEndTransmit(true);
-  const int state = radio.transmit(data, len);
+  const int state = radio.transmit(frame, framed);
   startReceive();
   return state == RADIOLIB_ERR_NONE ? "" : "radio";
 }
@@ -202,13 +207,17 @@ void handleStandalone(const uint8_t* data, const size_t len) {
 
 void handleReceived() {
   received = false;
-  uint8_t data[255];
-  const size_t len = radio.getPacketLength();
-  const int state = radio.readData(data, len);
+  uint8_t frame[255];
+  const size_t frameLen = std::min<size_t>(radio.getPacketLength(), sizeof(frame));
+  const int state = radio.readData(frame, frameLen);
   const int rssi = int(radio.getRSSI());
   const float snr = radio.getSNR();
   startReceive();
   if (state != RADIOLIB_ERR_NONE) return;
+  // Ours inside a Meshtastic frame (MeshFrame.h); Meshtastic's own traffic is skipped.
+  const uint8_t* data = nullptr;
+  size_t len = 0;
+  if (!mesh::frame::unwrap(frame, frameLen, data, len)) return;
   mesh::Header h;
   // Only WaddleOS packets count; other LoRa traffic on the frequency is ignored.
   if (!mesh::readHeader(data, len, h)) return;

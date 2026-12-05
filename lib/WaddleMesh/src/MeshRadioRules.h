@@ -11,15 +11,16 @@
 
 namespace mesh {
 
-// Radio settings shared by units and the gateway (protocol/PROTOCOL.md, "Airtime").
+// Radio settings shared by units and the gateway (protocol/PROTOCOL.md, "Airtime"):
+// Meshtastic's EU868 LongFast, so Meshtastic nodes hear and relay our frames (MeshFrame.h).
 struct LoraParams {
   float frequencyMHz = 869.525f;
   float bandwidthKHz = 250.0f;
-  uint8_t spreadingFactor = 10;
+  uint8_t spreadingFactor = 11;
   uint8_t codingRate = 5;  // 4/5
   uint16_t preamble = 16;
   int8_t powerDbm = 14;
-  uint8_t syncWord = 0x12;  // private LoRa network
+  uint8_t syncWord = 0x2B;  // Meshtastic's
 };
 
 // Time on air of one packet in milliseconds (Semtech SX126x datasheet formula).

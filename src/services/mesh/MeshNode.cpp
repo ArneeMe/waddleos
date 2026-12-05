@@ -1,6 +1,7 @@
 #include "MeshNode.h"
 
 #include <HalClock.h>
+#include <MeshFrame.h>
 #include <HalPowerManager.h>
 #include <HalStorage.h>
 #include <Logging.h>
@@ -356,7 +357,7 @@ bool Node::busy() const {
   const uint32_t now = millis();
   return std::any_of(outbox_.begin(), outbox_.end(), [&](const Outgoing& o) {
     return int32_t(o.dueMs - now) <= int32_t(BUSY_SOON_MS) &&
-           budget_.allows(airtimeMs(params_, o.raw.size()), now);
+           budget_.allows(airtimeMs(params_, o.raw.size() + frame::SIZE), now);
   });
 }
 
@@ -366,7 +367,7 @@ uint32_t Node::msUntilWork() const {
   auto consider = [&](const uint32_t at) { next = std::min(next, at > now ? at - now : 0); };
   if (radio::isUp()) {
     for (const auto& o : outbox_) {
-      const uint32_t airtime = airtimeMs(params_, o.raw.size());
+      const uint32_t airtime = airtimeMs(params_, o.raw.size() + frame::SIZE);
       consider(budget_.allows(airtime, now) ? o.dueMs : now + AirtimeBudget::msUntilRetry(now));
     }
   }
@@ -386,7 +387,7 @@ void Node::sendOutbox() {
   auto next = std::min_element(outbox_.begin(), outbox_.end(),
                                [](const Outgoing& a, const Outgoing& b) { return a.dueMs < b.dueMs; });
   if (int32_t(now - next->dueMs) < 0) return;
-  const uint32_t airtime = airtimeMs(params_, next->raw.size());
+  const uint32_t airtime = airtimeMs(params_, next->raw.size() + frame::SIZE);
   if (!budget_.allows(airtime, now)) return;  // waits until the hour has room
   budget_.spend(airtime, now);
   const std::vector<uint8_t> raw = std::move(next->raw);
