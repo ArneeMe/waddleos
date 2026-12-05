@@ -17,7 +17,8 @@
   waddle mesh members    who is in the network
   waddle mesh check      ask every unit set up here how it is (--logs: its last log lines too)
   waddle mesh server [--pr N]
-                         update the Pi server over SSH and check it came back
+                         update the Pi server over SSH, flash the gateway on its USB
+                         when there is new gateway firmware, and check both came back
 
 The admin's keys stay on this computer (~/.config/waddle/admin.json). Each unit
 made its own keys on first start; its private key never leaves it. The Pi only
@@ -857,6 +858,19 @@ def esptool():
                        "anywhere: pipx install esptool")
 
 
+def release_asset(name, tag):
+    """(id, download URL) of a file in a release, or None."""
+    try:
+        with urllib.request.urlopen(f"https://api.github.com/repos/{REPO}/releases/tags/{tag}", timeout=15) as r:
+            release = json.load(r)
+    except (OSError, ValueError):
+        return None
+    for a in release.get("assets", []):
+        if a.get("name") == name:
+            return a["id"], a["browser_download_url"]
+    return None
+
+
 def fetch_image(name, tag):
     say(f"{C}▸{N} Getting {name} ({tag}) from github.com/{REPO}")
     try:
@@ -1036,13 +1050,26 @@ def server_update(args):
         raise RuntimeError("no Pi given")
     ref = f"refs/pull/{pr}/head" if pr else "refs/heads/waddle"
     say(f"\n{B}🐧 waddle mesh server{N} → {pi}  {DIM}({ref}){N}\n")
+    # The gateway's app image in the same release: flashed from the Pi over USB
+    # when it is not the one flashed last time (server/flash-gateway.sh).
+    gateway = release_asset("waddle-gateway.bin", f"pr-{pr}" if pr else "waddle-latest")
+    flash = ""
+    if gateway:
+        gid, gurl = gateway
+        flash = (f"if [ \"$(sudo cat /var/lib/waddlemesh/gateway-image 2>/dev/null)\" != \"{gid}\" ]; then "
+                 f"curl -sfL -o \"$d/gateway.bin\" '{gurl}' && sudo bash \"$d/server/flash-gateway.sh\" "
+                 f"\"$d/gateway.bin\" {gid}; fi; ")
     say(f"{C}▸{N} Downloading and installing")
-    ssh(pi, "set -e; d=$(mktemp -d); "
-            f"curl -sfL https://codeload.github.com/{REPO}/tar.gz/{ref} | "
-            "tar xz -C \"$d\" --strip-components=1 --wildcards '*/server'; "
-            "sudo bash \"$d/server/install.sh\" >/dev/null; rm -rf \"$d\"")
+    out = ssh(pi, "set -e; d=$(mktemp -d); "
+                  f"curl -sfL https://codeload.github.com/{REPO}/tar.gz/{ref} | "
+                  "tar xz -C \"$d\" --strip-components=1 --wildcards '*/server'; "
+                  "sudo bash \"$d/server/install.sh\" >/dev/null; " + flash + "rm -rf \"$d\"")
     say(f"  {G}✓{N} Installed")
-    time.sleep(3)
+    if "FLASHED" in out:
+        say(f"  {G}✓{N} Gateway flashed with the new firmware")
+    elif gateway:
+        say(f"  {G}✓{N} Gateway already has this firmware")
+    time.sleep(8 if "FLASHED" in out else 3)  # a flashed gateway starts again first
     answer = ssh(pi, "curl -sk https://localhost:8443/api/status || true")
     if not answer.strip():
         # A new Pi: the server stops until setup has given it a network.
