@@ -286,3 +286,8 @@ Beredskap (both devices):
 - [ ] Wikipedia → Oppdater on Wi-Fi: finds Kiwix's newest Norwegian file; "Last ned"
       counts up, "Stopp" and a restart carry on where it was; when whole it
       replaces the old file. Note the speed (MB per minute).
+
+Meshtastic relays (all units and the gateway on the new firmware at once):
+- [ ] Two units and the gateway still reach each other ("via LoRa" on the status page).
+- [ ] With a Meshtastic node between two units that cannot hear each other
+      directly, a message still arrives.

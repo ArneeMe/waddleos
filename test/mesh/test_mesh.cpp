@@ -5,6 +5,7 @@
 #include <GatewayStore.h>
 #include <MeshControl.h>
 #include <MeshCrypto.h>
+#include <MeshFrame.h>
 #include <MeshPacket.h>
 #include <MeshPlay.h>
 #include <MeshRadioRules.h>
@@ -352,12 +353,58 @@ static void testCivilTime() {
   CHECK(unixFromCivil(2025, 1, 1, 12, 0, 0) == 1735732800);
 }
 
+// Waddle packets inside Meshtastic frames (MeshFrame.h).
+static void testFrame() {
+  Header h;
+  h.type = Type::Msg;
+  h.network = 246;
+  h.sender = 2;
+  h.recipient = 1;
+  h.counter = 77;
+  h.fragmented = true;
+  h.pieceIndex = 0;
+  h.pieceCount = 2;
+  uint8_t packet[60] = {};
+  writeHeader(h, packet);
+  uint8_t framed[frame::SIZE + MAX_PACKET];
+  CHECK(frame::wrap(packet, sizeof(packet), framed) == sizeof(packet) + frame::SIZE);
+  CHECK(get32(framed) == 0xFFFFFFFFu);                 // to everyone
+  CHECK(get32(framed + 4) != 0 && get32(framed + 8) != 0);  // Meshtastic ignores 0
+  CHECK((framed[12] & 0x07) == frame::HOPS && (framed[12] >> 5) == frame::HOPS);
+  CHECK(framed[13] == frame::CHANNEL && framed[14] == 0);
+  const uint8_t* inner = nullptr;
+  size_t innerLen = 0;
+  CHECK(frame::unwrap(framed, sizeof(packet) + frame::SIZE, inner, innerLen));
+  CHECK(innerLen == sizeof(packet) && memcmp(inner, packet, innerLen) == 0);
+
+  // A relay lowers the hops: the same Meshtastic from and id, so their mesh carries it once.
+  uint8_t relayed[frame::SIZE + MAX_PACKET];
+  Header r = h;
+  r.hops = uint8_t(h.hops - 1);
+  writeHeader(r, packet);
+  frame::wrap(packet, sizeof(packet), relayed);
+  CHECK(memcmp(relayed + 4, framed + 4, 8) == 0);
+  // The second piece is another packet to them.
+  Header second = h;
+  second.pieceIndex = 1;
+  writeHeader(second, packet);
+  frame::wrap(packet, sizeof(packet), relayed);
+  CHECK(get32(relayed + 4) == get32(framed + 4) && get32(relayed + 8) != get32(framed + 8));
+
+  // Meshtastic's own traffic and anything else is not ours.
+  framed[13] = 0x08;
+  CHECK(!frame::unwrap(framed, sizeof(packet) + frame::SIZE, inner, innerLen));
+  uint8_t junk[20] = {};
+  CHECK(frame::wrap(junk, sizeof(junk), relayed) == 0);
+}
+
 static void testRadioRules() {
   LoraParams p;
   const uint32_t small = airtimeMs(p, 30);
   const uint32_t full = airtimeMs(p, MAX_PACKET);
-  CHECK(small > 100 && small < 300);
-  CHECK(full > 500 && full < 1100);
+  // LongFast (SF11, 250 kHz) with the Meshtastic header in front.
+  CHECK(small > 200 && small < 500);
+  CHECK(full > 1000 && full < 2000);
   std::printf("airtime SF%d BW%.0f: 30 B = %u ms, 200 B = %u ms\n", p.spreadingFactor, p.bandwidthKHz, small, full);
 
   AirtimeBudget budget(1000);
@@ -895,6 +942,7 @@ int main(int argc, char** argv) {
   testSealOpen();
   testPairKey();
   testRadioRules();
+  testFrame();
   testCivilTime();
   testGatewayStore();
   testControl();

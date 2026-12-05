@@ -1,5 +1,8 @@
 #include "MeshRadio.h"
 
+#include <MeshFrame.h>
+#include <cstring>
+
 #include <BoardT5S3.h>
 #include <Logging.h>
 #include <RadioLib.h>
@@ -51,19 +54,27 @@ bool receive(Received& out) {
   // have arrived while the interrupt was not armed.
   if (!up || sleeping || !(packetWaiting || digitalRead(T5S3_LORA_IRQ) == HIGH)) return false;
   packetWaiting = false;
-  out.len = chip->getPacketLength();
-  if (out.len > sizeof(out.data)) out.len = sizeof(out.data);
-  const int state = chip->readData(out.data, out.len);
+  uint8_t frame[255];
+  size_t len = chip->getPacketLength();
+  if (len > sizeof(frame)) len = sizeof(frame);
+  const int state = chip->readData(frame, len);
   out.rssi = int(chip->getRSSI());
   out.snr = chip->getSNR();
   chip->startReceive();
-  return state == RADIOLIB_ERR_NONE;
+  // Ours inside a Meshtastic frame; Meshtastic's own traffic is not for us.
+  const uint8_t* packet = nullptr;
+  if (state != RADIOLIB_ERR_NONE || !frame::unwrap(frame, len, packet, out.len)) return false;
+  memcpy(out.data, packet, out.len);
+  return true;
 }
 
 bool send(const uint8_t* data, const size_t len) {
   if (!up) return false;
+  uint8_t frame[frame::SIZE + MAX_PACKET];
+  const size_t framed = frame::wrap(data, len, frame);
+  if (!framed) return false;
   resume();
-  const int state = chip->transmit(data, len);
+  const int state = chip->transmit(frame, framed);
   packetWaiting = false;
   chip->startReceive();
   if (state != RADIOLIB_ERR_NONE) LOG_ERR("RADIO", "Send failed: %d", state);

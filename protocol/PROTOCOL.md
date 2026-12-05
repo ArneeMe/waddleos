@@ -406,10 +406,40 @@ home with the best antenna, and units that hear its copy skip their own.
 
 ## Airtime
 
-EU868 sub-band 869.4–869.65 MHz allows 10 % airtime. Units use 869.525 MHz,
-bandwidth 250 kHz, spreading factor 10, coding rate 4/5, 14 dBm. Each unit keeps
-its own airtime under 6 % per rolling hour (counted per minute, so any number of
-small packets fits) and queues what does not fit.
+EU868 sub-band 869.4–869.65 MHz allows 10 % airtime. Units use Meshtastic's
+EU868 LongFast settings: 869.525 MHz, bandwidth 250 kHz, spreading factor 11,
+coding rate 4/5, preamble 16, sync word 0x2B, 14 dBm (see "On the air"). A 200-byte
+packet takes about 1.8 s. Each unit keeps its own airtime under 6 % per rolling
+hour (counted per minute, so any number of small packets fits) and queues what
+does not fit.
+
+## On the air: inside a Meshtastic frame
+
+Every packet goes on the air behind a 16-byte Meshtastic header, so the
+Meshtastic nodes around (many, and on the same frequency) relay it further. They
+relay a packet they cannot decrypt when its hop limit is above 0 and its id is not
+0, and skip a (from, id) they have seen (meshtastic/firmware:
+src/mesh/NextHopRouter.cpp, src/mesh/PacketHistory.cpp). The header
+(`lib/WaddleMesh/src/MeshFrame.*`), little-endian:
+
+| Bytes | Field | Value |
+|---|---|---|
+| 0–3 | to | 0xFFFFFFFF (everyone) |
+| 4–7 | from | FNV-1a of magic, network, sender |
+| 8–11 | id | FNV-1a of our header with the hops left set to 0 |
+| 12 | flags | hop limit 3 (bits 0–2), hop start 3 (bits 5–7) |
+| 13 | channel | 0x57: matches no Meshtastic channel, so they never try to read it |
+| 14 | next hop | 0 (flooded) |
+| 15 | relay node | the last byte of from |
+
+`from` and `id` come only from our header, so every copy of a packet (relayed by
+any of our units or the gateway) is the same packet to Meshtastic and is carried
+once; each piece of a long message has its own id. Our packet behind the header is
+unchanged and stays encrypted. A Meshtastic node uploads to MQTT only what it can
+decrypt (Router::handleReceived), so our frames stay off the internet. What an
+outsider can see is what our header already shows: that a packet went, how big it
+was, and the network and sender numbers. Receivers drop every frame whose channel
+byte is not 0x57 before anything else.
 
 ## Server over Wi-Fi (HTTPS)
 
