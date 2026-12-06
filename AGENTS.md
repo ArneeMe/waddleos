@@ -53,6 +53,9 @@ together (firmware, arnee.me, the `waddle` command) and
   The screens use the Waddle design system: `me.arnee.design` and the `waddle_*`
   resources come from the design repo (`scripts/sync-app.sh phone/app`), and
   `Ui.page` pads every screen for the system bars and the keyboard.
+  CI signs it with the fixed key in the secrets `WADDLE_KEYSTORE_B64` and
+  `WADDLE_KEYSTORE_PASSWORD` (alias `waddle`), so Butikk can install updates
+  over it. Arne keeps `waddle.jks`; a new key means uninstalling and pairing again.
 - `WADDLE` and `WADDLE_PRIVATE` are always on. Old `#if WADDLE` blocks may be
   simplified to plain code. A change in `core/` must build for both devices.
 - User-facing text goes through `tr(STR_*)` with Norwegian in
