@@ -277,6 +277,21 @@ void Node::handleAck(const Header& h, const uint8_t* body, const size_t len) {
     if (ack.state == AckState::Read && isDevice(ack.sender)) readOnOtherDevice(ack.sender, ack.counter);
     return;
   }
+  // About a message from my other device (my T5 or my phone): its state
+  // (stored, delivered, read) shows on both.
+  if (isDevice(ack.sender) && person(ack.sender) == network_.me && ack.sender != network_.myDevice()) {
+    const auto pieces = store_.piecesOf(ack.sender, ack.counter);
+    Header mh;
+    if (pieces.empty() || !readHeader(pieces[0].data(), pieces[0].size(), mh)) return;
+    const int conversation = conversationOf(mh);
+    if (conversation < 0) return;
+    const Delivery state = ack.state == AckState::Stored ? Delivery::Stored
+                           : ack.state == AckState::Read ? Delivery::Read
+                                                         : Delivery::Delivered;
+    store_.addState(uint8_t(conversation), ack.sender, ack.counter, state, person(h.sender));
+    changes_++;
+    return;
+  }
   if (ack.sender != network_.myDevice()) return;
   controlWaiting_.erase(std::remove(controlWaiting_.begin(), controlWaiting_.end(), ack.counter), controlWaiting_.end());
   // An answer to my SOS: who has it, and who has seen it.

@@ -42,7 +42,8 @@ std::string deliveryText(const mesh::ChatMessage& m, const uint8_t conversation)
   if (m.readBy && (m.readBy & wanted) == wanted) return when + "lest";
   if ((m.deliveredTo & wanted) == wanted) return when + (isDm(conversation) ? "levert" : "levert til alle");
   if (m.deliveredTo) return when + "levert til noen";
-  if (m.stored) return when + "lagret på server";
+  // From my phone: it came here through the server, so the server has it.
+  if (m.stored || m.sender != node().network().myDevice()) return when + "lagret på server";
   if (m.sent) return when + "sendt";
   return when + "sender …";
 }
