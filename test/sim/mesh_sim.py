@@ -999,9 +999,18 @@ class PhoneTests(unittest.TestCase):
         arne = w.units[1].chat(2)
         self.assertEqual([m["text"] for m in arne], ["Hei Kari", "Fra mobilen"])
         self.assertEqual(arne[1]["sender"], 2 | P.PHONE)
-        # Kari's T5 shows the phone's message as her own (from the server).
+        # Kari's T5 shows the phone's message as her own (from the server), and
+        # Arne's "delivered" for it: the state is the same on both her devices.
         self.sync(w.units[2])
         self.assertEqual(w.units[2].texts(1), ["Hei Kari", "Fra mobilen"])
+        self.assertEqual(w.units[2].chat(1)[1]["delivered"], 0b1)
+        # And the other way: from her T5, delivered to Arne, seen on the phone.
+        w.units[2].cmd("send 1 Fra T5-en")
+        w.run(20)
+        self.sync(w.units[2])
+        self.sync(phone)
+        self.assertEqual(phone.chat(1)[-1]["text"], "Fra T5-en")
+        self.assertEqual(phone.chat(1)[-1]["delivered"], 0b1)
         # To everyone from the phone: the others open it with Kari's sender key.
         phone.cmd("send 0 Alle fra mobilen")
         self.sync(phone)

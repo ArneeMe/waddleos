@@ -261,7 +261,7 @@ wrote them.
 4. The app (`phone/`, built: `waddle-mobil.apk` in each release, with
    `waddle-mobil.json` holding its version; Butikk in ArneeMe/apps installs and
    updates it from `waddle-latest`): pairing (R1),
-   conversations, writing, sync on open, on send and every 5 minutes while
+   conversations, writing, sync on open, on send and every minute while
    open, R10 (read on one device is read on the other), and R5 (the T5 hands
    the Pi what it heard on a trip). Still to do: new
    groups from the phone, notifications. It reuses the C++ node through the Android NDK rather than a

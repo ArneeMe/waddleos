@@ -77,7 +77,8 @@ std::string delivery(const mesh::ChatMessage& m, const uint8_t c) {
   if (m.readBy && (m.readBy & wanted) == wanted) return "lest";
   if ((m.deliveredTo & wanted) == wanted) return mesh::isDmConversation(c) ? "levert" : "levert til alle";
   if (m.deliveredTo) return "levert til noen";
-  if (m.stored) return "lagret på server";
+  // From my T5: it came here through the server, so the server has it.
+  if (m.stored || m.sender != node().network().myDevice()) return "lagret på server";
   return "sendes ved neste synk";
 }
 
