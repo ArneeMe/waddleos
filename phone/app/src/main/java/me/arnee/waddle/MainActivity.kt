@@ -21,11 +21,11 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private var name = ""
 
-    // While the app is open, a sync every five minutes. Nothing runs when it is closed.
-    private val every5Min = object : Runnable {
+    // While the app is open, a sync every minute. Nothing runs when it is closed.
+    private val everyMinute = object : Runnable {
         override fun run() {
             sync()
-            main.postDelayed(this, 5 * 60 * 1000L)
+            main.postDelayed(this, 60 * 1000L)
         }
     }
 
@@ -62,7 +62,7 @@ class MainActivity : Activity() {
                 } else {
                     name = state.optString("name")
                     refresh()
-                    main.post(every5Min)
+                    main.post(everyMinute)
                 }
             }
         }
@@ -70,7 +70,7 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         super.onPause()
-        main.removeCallbacks(every5Min)
+        main.removeCallbacks(everyMinute)
     }
 
     private fun sync() {
