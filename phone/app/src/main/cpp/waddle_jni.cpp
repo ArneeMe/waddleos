@@ -240,7 +240,8 @@ JNIEXPORT jstring JNICALL Java_me_arnee_waddle_Mesh_chat(JNIEnv* env, jclass, ji
       o["text"] = m.text;
       o["time"] = m.time;
       o["warning"] = m.chainWarning;
-      if (mine) o["state"] = delivery(m, c);
+      // The server's receipts for what my T5 wrote go to the T5, not here.
+      if (mine) o["state"] = m.sender == node().network().myDevice() ? delivery(m, c) : "fra T5-en";
       if (mesh::play::isPlay(m.text)) addPlay(o, m, entries);
     }
   }
