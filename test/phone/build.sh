@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the phone app's C++ (phone/app/src/main/cpp) on this computer as a
+# Builds the phone app's C++ (phone/cpp) on this computer as a
 # shared library, with Java's jni.h and a stand-in for Android's log, so a
 # compile error shows up here and in the tests job, not only in the Android build.
 set -euo pipefail
@@ -18,8 +18,8 @@ gcc -O1 -fPIC -c lib/monocypher/src/monocypher.c -o "$out/monocypher.o"
 gcc -O1 -fPIC -Ilib/monocypher/src -c lib/monocypher/src/monocypher-ed25519.c -o "$out/monocypher-ed25519.o"
 g++ -std=c++20 -O1 -fPIC -shared -Wall -Wextra -Werror -Wno-maybe-uninitialized \
   -I"$out/include" -I"$java_home/include" -I"$java_home/include/linux" \
-  -Iphone/app/src/main/cpp/platform -Itest/sim/stubs -Isrc -Ilib/WaddleMesh/src -Ilib/monocypher/src -isystem "$json" \
-  phone/app/src/main/cpp/waddle_jni.cpp phone/app/src/main/cpp/platform_glue.cpp lib/WaddleMesh/src/*.cpp \
+  -Iphone/cpp/platform -Itest/sim/stubs -Isrc -Ilib/WaddleMesh/src -Ilib/monocypher/src -isystem "$json" \
+  phone/cpp/waddle_jni.cpp phone/cpp/platform_glue.cpp lib/WaddleMesh/src/*.cpp \
   src/services/mesh/MeshNode.cpp src/services/mesh/MeshReceive.cpp src/services/mesh/MeshKeys.cpp \
   src/services/mesh/MeshServerSync.cpp src/services/mesh/MeshPairing.cpp src/services/mesh/MessageStore.cpp \
   src/services/mesh/MeshConfig.cpp src/services/mesh/MeshGroups.cpp \

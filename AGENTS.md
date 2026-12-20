@@ -30,8 +30,7 @@ together (firmware, arnee.me, the `waddle` command) and
   `bash test/phone/build.sh` and the server tests. The PR build in GitHub Actions (`.github/workflows/waddle-build.yml`)
   checks again, one job per device; compiler errors show up as annotations on
   the `build (<device>)` check runs. Each PR's firmware is published as a
-  `pr-<n>` pre-release that Arne installs with `waddle update --pr <n>`
-  (the phone app as `waddle-mobil.apk` in the same release).
+  `pr-<n>` pre-release that Arne installs with `waddle update --pr <n>`.
 - Only Arne can flash and look at the devices, and he is not testing on them
   for now: no "test on the device" lists. `docs/waddle/TESTING.md` stays as the
   list for when he does.
@@ -47,15 +46,12 @@ together (firmware, arnee.me, the `waddle` command) and
   unit). WaddleOS base code is in `src/core/waddle/`; the mesh node (shared by
   the T5, the phone app and the simulator) is in `src/services/mesh/`. Upstream
   code may be edited directly.
-- `phone/` is the Android app (the member's second device, docs/waddle/PHONE.md):
-  the same mesh C++ through the NDK, Kotlin screens. It cannot be built in a
-  cloud session (Android SDK downloads are blocked); CI builds it.
-  The screens use the Waddle design system: `me.arnee.design` and the `waddle_*`
-  resources come from the design repo (`scripts/sync-app.sh phone/app`), and
-  `Ui.page` pads every screen for the system bars and the keyboard.
-  CI signs it with the fixed key in the secrets `WADDLE_KEYSTORE_B64` and
-  `WADDLE_KEYSTORE_PASSWORD` (alias `waddle`), so Butikk can install updates
-  over it. Arne keeps `waddle.jks`; a new key means uninstalling and pairing again.
+- The Android app (the member's second device, docs/waddle/PHONE.md) lives in
+  ArneeMe/apps as `android/waddle` and is published to Butikk from there, signed
+  with the apps key. This repo keeps only its C++ in `phone/cpp/`: the same mesh
+  code through the NDK and the JNI functions that `Mesh.kt` in apps calls. The
+  apps build checks out the `waddle` branch here, so a change to a native
+  function's name or arguments needs a matching change in apps.
 - `WADDLE` and `WADDLE_PRIVATE` are always on. Old `#if WADDLE` blocks may be
   simplified to plain code. A change in `core/` must build for both devices.
 - User-facing text goes through `tr(STR_*)` with Norwegian in
