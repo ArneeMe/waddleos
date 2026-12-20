@@ -212,10 +212,11 @@ Mesh Messenger – Software Spec" (Claude Docs). Packet format: `protocol/PROTOC
   DMs, roster), `MeshServerSync.cpp` (the Pi over HTTPS); shared limits in
   `MeshNodeInternal.h`. Packet formats, crypto and control DMs are in
   `lib/WaddleMesh/`.
-- **The phone app** (`phone/`, Android): the member's second device
-  (PHONE.md). The C++ in `phone/app/src/main/cpp/` builds the node with the
-  NDK; Kotlin draws three screens (pairing, conversations, chat) and does HTTPS
-  to the Pi, trusting only its certificate. Built in CI as `waddle-mobil.apk`;
+- **The phone app** (Android, in ArneeMe/apps as `android/waddle`): the
+  member's second device (PHONE.md). The C++ in `phone/cpp/` here builds the
+  node with the NDK; Kotlin in apps draws three screens (pairing, conversations,
+  chat) and does HTTPS to the Pi, trusting only its certificate. Apps builds it
+  and publishes it to Butikk;
   `test/phone/build.sh` builds the C++ on a computer and calls every native
   method once.
 - **Another device for the same code** (the phone, PHONE.md): it compiles the

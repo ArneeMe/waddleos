@@ -5,7 +5,7 @@ cmake_minimum_required(VERSION 3.22)
 project(waddle C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
-set(REPO ${CMAKE_CURRENT_SOURCE_DIR}/../../../../..)
+set(REPO ${CMAKE_CURRENT_SOURCE_DIR}/../..)
 
 include(FetchContent)
 FetchContent_Declare(ArduinoJson GIT_REPOSITORY https://github.com/bblanchon/ArduinoJson GIT_TAG v7.4.2)
